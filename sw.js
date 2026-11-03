@@ -1,4 +1,4 @@
-const CACHE_NAME = "dsr-score-cache-v151";
+const CACHE_NAME = "dsr-score-cache-v152";
 const ASSETS = [
   "./",
   "index.html",
