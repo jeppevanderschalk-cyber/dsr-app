@@ -6193,6 +6193,7 @@ dialog .primary-action::after {
           </div>
           <strong class="beamer-header-title" id="beamerClubTitle">SVBB</strong>
           <img class="beamer-header-title-image" id="beamerTitleImage" alt="Interne competitie" hidden />
+          <button class="text-button" id="beamerPdfButton" type="button" aria-label="Rondes als PDF downloaden" hidden>PDF downloaden</button>
           <button class="icon-button beamer-close" id="beamerCloseButton" type="button" aria-label="Beamerweergave sluiten" title="Sluiten">
             <span aria-hidden="true">
               <svg viewBox="0 0 24 24"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
@@ -11171,6 +11172,7 @@ function renderBeamerBoard() {
     <span>Laatste update ${formatSyncTime(updatedAt)}</span>
   `;
   const internalMode = isInternalCompetitionClub();
+  $("#beamerPdfButton").hidden = beamerMode !== "rounds";
   overlay.classList.toggle("is-internal-competition", internalMode);
   table.classList.toggle("is-internal-competition", internalMode);
   overlay.classList.toggle("is-aps-competition", isApsCompetitionClub());
@@ -12148,7 +12150,7 @@ function exportCsv() {
   URL.revokeObjectURL(url);
 }
 
-function getProgressPdfData() {
+function getProgressPdfData(allDisciplines = false) {
   if (isInternalCompetitionClub()) {
     const ranking = getInternalCompetitionRanking({ completeOnly: false });
     const columns = [...INTERNAL_COMPETITION_CONFIG.stages.map((stage, index) => String(index + 1)), "Eind"];
@@ -12175,7 +12177,7 @@ function getProgressPdfData() {
     };
   }
 
-  const discipline = $("#progressDisciplineFilter").value || "all";
+  const discipline = allDisciplines ? "all" : ($("#progressDisciplineFilter").value || "all");
   const entries = getScoreRoundEntries(discipline);
   const scoreByShooterRound = new Map();
   entries.forEach((score) => {
@@ -12394,8 +12396,8 @@ function createProgressPdf(data) {
   return new Blob([pdf], { type: "application/pdf" });
 }
 
-function downloadProgressPdf() {
-  const data = getProgressPdfData();
+function downloadProgressPdf(fromBeamer = false) {
+  const data = getProgressPdfData(fromBeamer === true);
   if (!data.rows.length) {
     showToast("Geen rondes om te exporteren");
     return;
@@ -13420,6 +13422,7 @@ $("#exportButton").addEventListener("click", exportCsv);
 $("#beamerButton").addEventListener("click", () => openBeamerBoard("ranking"));
 $("#roundsBeamerButton").addEventListener("click", () => openBeamerBoard("rounds"));
 $("#roundsNavButton")?.addEventListener("click", () => openBeamerBoard("rounds"));
+$("#beamerPdfButton").addEventListener("click", () => downloadProgressPdf(true));
 $("#beamerCloseButton").addEventListener("click", closeBeamerBoard);
 $("#ipadResultButton").addEventListener("click", openIpadResultView);
 $("#ipadFollowButton")?.addEventListener("click", openIpadResultView);
