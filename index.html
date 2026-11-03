@@ -3544,6 +3544,16 @@ select:focus {
   background: linear-gradient(90deg, rgba(217, 148, 86, 0.18), rgba(217, 148, 86, 0.04));
 }
 
+/* Henry blijft felroze in rondes en stand, inclusief zijn beste ronde. */
+.beamer-overlay .beamer-table .beamer-row.is-henry > strong,
+.beamer-overlay .beamer-table .beamer-row.is-henry > span:not(.beamer-rank),
+.beamer-overlay .beamer-rounds-table tbody tr.is-henry > th,
+.beamer-overlay .beamer-rounds-table tbody tr.is-henry > td,
+.beamer-overlay .beamer-rounds-table tbody tr.is-henry .beamer-round-score strong,
+.beamer-overlay .beamer-rounds-table tbody tr.is-henry .beamer-round-score small {
+  color: #ff1493;
+}
+
 /* Henry: vaste felroze naam en scores, ook op het podium en de beamer. */
 .is-henry .rank-main > strong,
 .is-henry .rank-score > strong,
@@ -10918,7 +10928,7 @@ function renderBeamerRoundsBody() {
             ${rows
               .map(
                 (row) => `
-                  <tr>
+                  <tr class="${getShooterColorClass(row.shooter).trim()}">
                     <th>${row.medal ? `<span class="beamer-medal beamer-medal-${row.medal}" aria-label="${row.medal}e plek">${row.medal}</span>` : ""}${escapeHtml(row.shooter.name)}${row.shooter.optic ? " · Optic" : ""}</th>
                     ${row.cells.map((cell) => `<td class="${cell.isBest ? "is-best" : ""}">${cell.html}</td>`).join("")}
                   </tr>
@@ -11083,7 +11093,7 @@ function renderApsBeamerBody(table) {
         const blocked = row.statusKey && row.statusKey !== "normal";
         const timeText = row.time > 0 ? `${formatNumber(row.time, 2)} s` : "—";
         return `
-          <div class="beamer-row${podiumClass}">
+          <div class="beamer-row${podiumClass}${getShooterColorClass(row.shooter)}">
             <span class="beamer-rank">${blocked ? row.status : pos}</span>
             <strong>${escapeHtml(row.shooter.name)}${row.completed ? "" : " · onvolledig"}</strong>
             <span class="beamer-score">${formatNumber(row.hitfactor, 3)}</span>
