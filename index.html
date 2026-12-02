@@ -3544,32 +3544,6 @@ select:focus {
   background: linear-gradient(90deg, rgba(217, 148, 86, 0.18), rgba(217, 148, 86, 0.04));
 }
 
-/* Henry blijft felroze in rondes en stand, inclusief zijn beste ronde. */
-.beamer-overlay .beamer-table .beamer-row.is-henry > strong,
-.beamer-overlay .beamer-table .beamer-row.is-henry > span:not(.beamer-rank),
-.beamer-overlay .beamer-rounds-table tbody tr.is-henry > th,
-.beamer-overlay .beamer-rounds-table tbody tr.is-henry > td,
-.beamer-overlay .beamer-rounds-table tbody tr.is-henry .beamer-round-score strong,
-.beamer-overlay .beamer-rounds-table tbody tr.is-henry .beamer-round-score small {
-  color: #ff1493;
-}
-
-/* Henry: vaste felroze naam en scores, ook op het podium en de beamer. */
-.is-henry .rank-main > strong,
-.is-henry .rank-score > strong,
-.is-henry .profile-meta > strong,
-.is-henry.score-progress-card header strong,
-.is-henry .score-round-value strong,
-.is-henry .score-round-value em,
-.is-henry.beamer-row > strong,
-.is-henry.beamer-row > span:not(.beamer-rank) {
-  color: #ff1493;
-}
-
-.is-henry .rank-progress i {
-  background: #ff1493;
-}
-
 /* .22 schutter: roze markering in de stand en de progressie */
 .beamer-row.is-rimfire:not(.beamer-head) {
   background: linear-gradient(90deg, rgba(255, 92, 170, 0.36), rgba(255, 92, 170, 0.1));
@@ -8559,10 +8533,6 @@ function calculateInternalCompetitionScore(input) {
   };
 }
 
-function getShooterColorClass(shooter) {
-  return /^henry(?:\s|$)/i.test(String(shooter?.name || "").trim()) ? " is-henry" : "";
-}
-
 function getShooter(id) {
   return state.shooters.find((shooter) => shooter.id === id);
 }
@@ -10135,7 +10105,7 @@ function renderScoreProgress() {
   return groups
     .map(
       ({ shooter, scores }) => `
-        <article class="score-progress-card${shooter.rimfire ? " is-rimfire" : ""}${getShooterColorClass(shooter)}">
+        <article class="score-progress-card${shooter.rimfire ? " is-rimfire" : ""}">
           <header>
             <div>
               <strong>${escapeHtml(shooter.name)}${shooter.rimfire ? `<span class="rimfire-tag">.22</span>` : ""}</strong>
@@ -10186,7 +10156,7 @@ function renderInternalScoreProgress() {
     .filter((item) => item.completedStages > 0)
     .map(
       (item) => `
-        <article class="score-progress-card${getShooterColorClass(item.shooter)}">
+        <article class="score-progress-card">
           <header>
             <div>
               <strong>${escapeHtml(item.shooter.name)}</strong>
@@ -10929,7 +10899,7 @@ function renderBeamerRoundsBody() {
             ${rows
               .map(
                 (row) => `
-                  <tr class="${getShooterColorClass(row.shooter).trim()}">
+                  <tr>
                     <th>${row.medal ? `<span class="beamer-medal beamer-medal-${row.medal}" aria-label="${row.medal}e plek">${row.medal}</span>` : ""}${escapeHtml(row.shooter.name)}${row.shooter.optic ? " · Optic" : ""}</th>
                     ${row.cells.map((cell) => `<td class="${cell.isBest ? "is-best" : ""}">${cell.html}</td>`).join("")}
                   </tr>
@@ -11094,7 +11064,7 @@ function renderApsBeamerBody(table) {
         const blocked = row.statusKey && row.statusKey !== "normal";
         const timeText = row.time > 0 ? `${formatNumber(row.time, 2)} s` : "—";
         return `
-          <div class="beamer-row${podiumClass}${getShooterColorClass(row.shooter)}">
+          <div class="beamer-row${podiumClass}">
             <span class="beamer-rank">${blocked ? row.status : pos}</span>
             <strong>${escapeHtml(row.shooter.name)}${row.completed ? "" : " · onvolledig"}</strong>
             <span class="beamer-score">${formatNumber(row.hitfactor, 3)}</span>
@@ -11239,7 +11209,7 @@ function renderBeamerBoard() {
         const internalScoreText = `${formatNumber(row.precisionContribution, 1)} / ${formatNumber(row.dynamicContribution, 1)}`;
         const internalStageText = `${row.completedStages}/${row.totalStages} · ${row.status}${row.extraRoundsCount ? ` <b class="beamer-extra-rounds">+${row.extraRoundsCount} extra</b>` : ""}`;
         return `
-          <div class="beamer-row${podiumClass}${rimfireRowClass}${getShooterColorClass(row.shooter)}">
+          <div class="beamer-row${podiumClass}${rimfireRowClass}">
             <span class="beamer-rank">${row.levelPosition || "—"}</span>
             <strong>${escapeHtml(row.shooter.name)}${row.shooter.optic ? " · Optic" : ""}${caliberBadge}</strong>
             <span class="beamer-score">${row.position ? `${formatNumber(row.average, internalMode ? 2 : 1)}${internalMode ? "" : "%"}` : "—"}</span>
@@ -11327,7 +11297,7 @@ function renderRankingItems(items, compact) {
         const podiumClass = index < 3 ? ` podium-${index + 1}` : "";
 
         return `
-        <article class="${compact ? "list-item" : "rank-item"}${leaderClass}${podiumClass}${getShooterColorClass(item.shooter)}">
+        <article class="${compact ? "list-item" : "rank-item"}${leaderClass}${podiumClass}">
           <span class="rank-number">${index + 1}</span>
           <div class="rank-main">
             <strong>${escapeHtml(item.shooter.name)}</strong>
@@ -11355,7 +11325,7 @@ function renderApsRankingItems(items, compact) {
       const blocked = item.statusKey && item.statusKey !== "normal";
       const meta = `Netto ${formatNumber(item.netPoints, 0)} pt · Kort ${formatNumber(item.shortPoints, 0)} · Lang ${formatNumber(item.longPoints, 0)}${item.penaltyPoints ? ` · straf −${formatNumber(item.penaltyPoints, 0)}` : ""} · tijd ${item.time > 0 ? formatNumber(item.time, 2) + " sec" : "—"}${item.completed ? "" : " · onvolledig"}`;
       return `
-        <article class="${compact ? "list-item" : "rank-item internal-rank-item"}${leaderClass}${podiumClass}${getShooterColorClass(item.shooter)}">
+        <article class="${compact ? "list-item" : "rank-item internal-rank-item"}${leaderClass}${podiumClass}">
           <span class="rank-number">${blocked ? item.status : index + 1}</span>
           <div class="rank-main">
             <strong>${escapeHtml(item.shooter.name)}</strong>
@@ -11380,7 +11350,7 @@ function renderInternalRankingItems(items, compact) {
       const leaderClass = index === 0 ? " is-leader" : "";
       const podiumClass = index < 3 ? ` podium-${index + 1}` : "";
       return `
-        <article class="${compact ? "list-item" : "rank-item internal-rank-item"}${leaderClass}${podiumClass}${getShooterColorClass(item.shooter)}">
+        <article class="${compact ? "list-item" : "rank-item internal-rank-item"}${leaderClass}${podiumClass}">
           <span class="rank-number">${item.status === "DQ" ? "DQ" : index + 1}</span>
           <div class="rank-main">
             <strong>${escapeHtml(item.shooter.name)}</strong>
@@ -11444,7 +11414,7 @@ function renderProfiles() {
       const avgHitfactor = time > 0 ? points / time : 0;
 
       return `
-        <article class="profile-item${getShooterColorClass(shooter)}">
+        <article class="profile-item">
           <span class="profile-avatar">${escapeHtml(shooter.name.slice(0, 1).toUpperCase())}</span>
           <div class="profile-meta">
             <strong>${escapeHtml(shooter.name)}</strong>
