@@ -3415,6 +3415,7 @@ select:focus {
 
 .beamer-overlay:not(.is-internal-competition) .beamer-wide-logo.is-dsr-rounds-logo {
   align-self: center;
+  width: clamp(180px, 26vw, 360px);
   transform: none;
 }
 
@@ -11136,8 +11137,8 @@ function renderBeamerBoard() {
   const titleImage = $("#beamerTitleImage");
   if (wideLogo) {
     wideLogo.hidden = !useWideLogo;
-    wideLogo.src = useDsrRoundsLogo ? "dsr-christmas-rounds-logo.png" : "SVBB-kogel-transparant-v2.gif";
-    wideLogo.alt = useDsrRoundsLogo ? "DSR" : "SVBB";
+    wideLogo.src = useDsrRoundsLogo ? "dsr-christmas-rounds-reclining.png" : "SVBB-kogel-transparant-v2.gif";
+    wideLogo.alt = useDsrRoundsLogo ? "DSR-kerstman kijkt naar de uitslagen" : "SVBB";
     wideLogo.classList.toggle("is-dsr-rounds-logo", useDsrRoundsLogo);
   }
   if (brand) brand.hidden = useWideLogo;

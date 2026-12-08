@@ -1,4 +1,4 @@
-const CACHE_NAME = "dsr-score-cache-v156";
+const CACHE_NAME = "dsr-score-cache-v157";
 const ASSETS = [
   "./",
   "index.html",
@@ -10,7 +10,7 @@ const ASSETS = [
   "christmas-entry.css",
   "christmas-editie-parcours.pdf",
   "dsr-logo.jpeg",
-  "dsr-christmas-rounds-logo.png",
+  "dsr-christmas-rounds-reclining.png",
   "logo-SVBB.png",
   "aps-logo.png",
   "svbb-beamer-logo-compact.png",
