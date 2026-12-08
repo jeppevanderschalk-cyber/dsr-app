@@ -3413,6 +3413,11 @@ select:focus {
   transform: scale(1.5);
 }
 
+.beamer-overlay:not(.is-internal-competition) .beamer-wide-logo.is-dsr-rounds-logo {
+  align-self: center;
+  transform: none;
+}
+
 .beamer-overlay:not(.is-internal-competition) .beamer-header-title-image {
   height: clamp(46px, 6.4vw, 96px);
 }
@@ -11118,19 +11123,22 @@ function renderBeamerBoard() {
   const clubTitle = $("#beamerClubTitle");
   const code = normalizeClubCode(currentClubId);
   clubTitle.textContent = code === "SVBB" ? "Resultaat training" : getClubLabel();
-  // SVBB en de interne competitie tonen het brede SVBB-logo links; andere
+  // De rondesweergave van SVBB toont het DSR-kerstlogo; overige SVBB-weergaven
+  // en de interne competitie tonen het brede SVBB-logo links. Andere
   // clubs vallen terug op het ronde clublogo met naam. De interne competitie
   // toont daarnaast een titelafbeelding rechts in plaats van de apart
   // gerenderde neon-titeltekst.
   const useWideLogo = code === "SVBB" || code === "INTERNE-COMPETITIE";
+  const useDsrRoundsLogo = code === "SVBB" && beamerMode === "rounds";
   const useFullBanner = code === "INTERNE-COMPETITIE";
   const wideLogo = $("#beamerWideLogo");
   const brand = $("#beamerBrand");
   const titleImage = $("#beamerTitleImage");
   if (wideLogo) {
     wideLogo.hidden = !useWideLogo;
-    wideLogo.src = "SVBB-kogel-transparant-v2.gif";
-    wideLogo.alt = "SVBB";
+    wideLogo.src = useDsrRoundsLogo ? "dsr-christmas-rounds-logo.png" : "SVBB-kogel-transparant-v2.gif";
+    wideLogo.alt = useDsrRoundsLogo ? "DSR" : "SVBB";
+    wideLogo.classList.toggle("is-dsr-rounds-logo", useDsrRoundsLogo);
   }
   if (brand) brand.hidden = useWideLogo;
   clubTitle.hidden = useFullBanner;
