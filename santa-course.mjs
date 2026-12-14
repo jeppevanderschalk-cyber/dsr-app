@@ -1,0 +1,90 @@
+// Santa Run uit document9.pdf. Eigen versie: eerdere kerstscores blijven intact.
+export const SANTA_COMPETITION_ID = "internal-santa-run-2026-v2";
+export const SANTA_RULES = Object.freeze({ version: 2, scoring: "split-comstock", precisionMaximum: 100, dynamicMaximum: 500, timeLimit: 300, opticMultiplier: 0.85 });
+export const SANTA_STAGES = Object.freeze([
+  { id: "baubles", label: "Stage 1 · Scherven brengen geluk", description: "2 kerstballen · 50 punten per geraakte bal. Zonder tijdsdruk; buiten de looptijd.", targetLabel: "Geraakte kerstballen", max: 2, maximum: 100, value: 50 },
+  { id: "sleigh", label: "Stage 2 · Arreslee", description: "Zittend vanuit de slee · 5 kerstballen · 10 punten per treffer.", targetLabel: "Geraakte kerstballen", max: 5, maximum: 50, value: 10 },
+  { id: "advent", label: "Stage 3 · Adventskalender", description: "Staand · 5 schoten op de feestdagen · voorstel: 20 punten per geldige treffer.", targetLabel: "Geldige treffers op feestdagen", max: 5, maximum: 100, value: 20 },
+  { id: "ladder", label: "Stage 4 · Ladder", description: "100 basispunten na uitvoering · iedere geraakte kerstbal −25 punten · minimaal 0 punten.", targetLabel: "Geraakte kerstballen (straf)", max: 5, maximum: 100, penalty: true },
+  { id: "cds", label: "Stage 5 · Foute kerst Hits", description: "5 kerst-cd’s · 10 punten per geraakte cd.", targetLabel: "Geraakte kerst-cd’s", max: 5, maximum: 50, value: 10 },
+  { id: "chimney", label: "Stage 6 · Schoorsteen", description: "Cadeaus geplaatst: +50 punten · 5 kaarsen · voorstel: 20 punten per omgeschoten kaars.", targetLabel: "Omgeschoten kaarsen", max: 5, maximum: 150, value: 20 },
+  { id: "rest", label: "Stage 7 · Uitrusten", description: "Liggend · 10 punten per kleiduif · maximaal 5 duiven. Laatste schot is einde tijd.", targetLabel: "Geraakte kleiduiven", max: 5, maximum: 50, value: 10 },
+]);
+
+export function createSantaDraft(shooterId = "") {
+  return { shooterId, hits: Object.fromEntries(SANTA_STAGES.map(({ id }) => [id, ""])), ladderCompleted: "", giftsPlaced: "", time: "", notes: "", editScoreId: "", status: "normal" };
+}
+
+export function calculateSantaScore(draft) {
+  if (!["normal", "ended", "dq"].includes(draft.status)) throw new Error("Kies een geldige status");
+  const blocked = draft.status !== "normal";
+  const choice = (value, label) => {
+    if (blocked && (value === "" || value == null)) return false;
+    if (!["yes", "no"].includes(value)) throw new Error(`Kies ja of nee bij ${label}`);
+    return value === "yes";
+  };
+  const stages = SANTA_STAGES.map((stage) => {
+    const input = draft.hits?.[stage.id];
+    if (!blocked && (input === "" || input == null)) throw new Error(`Vul het aantal in bij ${stage.label} (ook 0)`);
+    const hits = blocked && (input === "" || input == null) ? 0 : Number(input);
+    if (!Number.isSafeInteger(hits) || hits < 0 || hits > stage.max) throw new Error(`Ongeldig aantal bij ${stage.label}: 0 t/m ${stage.max}`);
+    const ladderCompleted = stage.id === "ladder" && choice(draft.ladderCompleted, "ladder uitgevoerd");
+    const giftsPlaced = stage.id === "chimney" && choice(draft.giftsPlaced, "cadeaus geplaatst");
+    if (stage.id === "ladder" && !ladderCompleted && hits > 0) throw new Error("Laddertreffers vereisen een uitgevoerde ladderstage");
+    const raw = stage.id === "ladder" ? (ladderCompleted ? 100 : 0) : hits * stage.value + (stage.id === "chimney" && giftsPlaced ? 50 : 0);
+    const penalty = stage.id === "ladder" ? hits * 25 : 0;
+    return { id: stage.id, hits, raw, penalty, net: Math.max(0, raw - penalty), maximum: stage.maximum };
+  });
+  const time = Number(String(draft.time ?? "").replace(",", "."));
+  if (!Number.isFinite(time) || time < 0 || time > SANTA_RULES.timeLimit || (!blocked && time <= 0)) throw new Error("Vul de looptijd van stage 2 t/m 7 in: meer dan 0 en maximaal 300 seconden");
+  const precisionNet = blocked ? 0 : stages[0].net;
+  const dynamicNet = blocked ? 0 : stages.slice(1).reduce((sum, stage) => sum + stage.net, 0);
+  const rawPoints = stages.reduce((sum, stage) => sum + stage.raw, 0);
+  // De aftrek stopt bij nul per stage; een vijfde strafbal raakt geen andere stage.
+  const penaltyPoints = stages.reduce((sum, stage) => sum + Math.min(stage.raw, stage.penalty), 0);
+  const hitfactor = time > 0 ? dynamicNet / time : 0;
+  return { stages, rawPoints, penaltyPoints, net: precisionNet + dynamicNet, precisionNet, dynamicNet, time, hitfactor, result: hitfactor * 100 };
+}
+
+export function getSantaClassification(shooter) {
+  const rawClass = shooter?.competitionClass || shooter?.level;
+  const competitionClass = ["A", "Wedstrijdschutter", "Open", "EPP wedstrijd", "Wedstrijdploeg dinsdagen", "IPSC/DSR wedstrijd schutter"].includes(rawClass) ? "A" : ["B", "Gevorderd", "Gevorderde schutter"].includes(rawClass) ? "B" : "C";
+  const discipline = ["Rifle", "Geweer"].includes(shooter?.competitionDiscipline || shooter?.discipline) ? "Geweer" : "Pistool";
+  return { competitionClass, discipline, optic: Boolean(shooter?.optic) };
+}
+
+export function getSantaRanking(scores, shooters) {
+  const first = new Map();
+  scores.filter((score) => score.competitionId === SANTA_COMPETITION_ID).slice()
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)) || String(a.id).localeCompare(String(b.id)))
+    .forEach((score) => { if (!first.has(score.shooterId)) first.set(score.shooterId, score); });
+  const groups = new Map();
+  for (const score of first.values()) {
+    const shooter = shooters.find((person) => person.id === score.shooterId);
+    if (!shooter) continue;
+    const classification = score.santaClassification || getSantaClassification(shooter);
+    const key = `${classification.discipline} · Klasse ${classification.competitionClass}`;
+    if (!groups.has(key)) groups.set(key, []);
+    // Recalculate from recorded input rather than trusting cached totals.
+    const calc = calculateSantaScore({ ...score.santaInput, time: score.time, status: score.status || "normal" });
+    groups.get(key).push({ score, shooter, classification, calc });
+  }
+  return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b, "nl")).map(([label, entries]) => {
+    const bestHitfactor = Math.max(0, ...entries.filter(({ score }) => (score.status || "normal") === "normal").map(({ calc }) => calc.hitfactor));
+    for (const entry of entries) {
+      const { calc, classification, score } = entry;
+      const normal = (score.status || "normal") === "normal";
+      entry.dynamicContribution = normal && bestHitfactor > 0 ? 500 * calc.hitfactor / bestHitfactor : 0;
+      entry.baseResult = normal ? calc.precisionNet + entry.dynamicContribution : 0;
+      entry.result = entry.baseResult * (classification.optic ? SANTA_RULES.opticMultiplier : 1);
+    }
+    entries.sort((a, b) => Number(a.score.status === "dq") - Number(b.score.status === "dq") || b.result - a.result || a.shooter.name.localeCompare(b.shooter.name, "nl"));
+    let position = 0;
+    entries.forEach((entry, index) => {
+      const previous = entries[index - 1];
+      if (!previous || Math.abs(previous.result - entry.result) > 1e-9 || (previous.score.status === "dq") !== (entry.score.status === "dq")) position = index + 1;
+      entry.position = entry.score.status === "dq" ? null : position;
+    });
+    return { label, bestHitfactor, entries };
+  });
+}

@@ -5479,7 +5479,7 @@ dialog .primary-action::after {
           <div class="score-mode-tabs" id="scoreModeTabs" role="tablist" aria-label="Scoreformulier opties" data-aps-hidden>
             <button class="is-active" type="button" role="tab" aria-selected="true" data-score-mode="regular">Normale score</button>
             <button type="button" role="tab" aria-selected="false" data-score-mode="shootout">Shoot Out</button>
-            <button type="button" role="tab" aria-selected="false" data-score-mode="christmas" hidden>Christmas editie</button>
+            <button type="button" role="tab" aria-selected="false" data-score-mode="christmas" hidden>Santa Run · 7 stages</button>
           </div>
 
           <form id="scoreForm" class="score-form" data-trainer-only data-aps-hidden>
@@ -5630,7 +5630,7 @@ dialog .primary-action::after {
             </button>
           </form>
 
-          <section id="christmasPanel" aria-label="Christmas editie" hidden></section>
+          <section id="christmasPanel" aria-label="Santa Run" hidden></section>
 
           <section class="shootout-panel" id="shootOutPanel" aria-label="Shoot Out" data-aps-hidden hidden>
             <div id="shootOutContent"></div>
@@ -5757,6 +5757,7 @@ dialog .primary-action::after {
 
           <p class="notice" id="rankingScopeNotice">Kies alle trainingen voor de doorlopende ranglijst, of laatste training voor alleen de huidige of laatst opgeslagen training.</p>
           <div class="ranking-list" id="rankingList"></div>
+          <section class="christmas-results" id="santaRankingStand" aria-label="Santa Run klassementen" hidden></section>
         </section>
 
         <section class="view" id="view-more" aria-labelledby="more-title">
@@ -6222,7 +6223,8 @@ import {
 } from "./shootout-domain.mjs";
 import { computeStageContribution } from "./internal-competition-domain.mjs";
 import { CHRISTMAS_COMPETITION_ID, normalizeChristmasRules } from "./christmas-course.mjs";
-import { createChristmasEntry } from "./christmas-entry.mjs";
+import { createSantaEntry as createChristmasEntry } from "./santa-entry.mjs";
+import { SANTA_COMPETITION_ID, getSantaClassification } from "./santa-course.mjs";
 
 const STORAGE_KEY = "dsr-score-app-v5";
 const AUTH_STORAGE_KEY = "dsr-app-auth-v3";
@@ -7922,6 +7924,7 @@ function describeScoreChanges(oldScore, newScore) {
 }
 
 function scoreLogContext(score, shooter = getShooter(score?.shooterId)) {
+  if (score?.competitionId === SANTA_COMPETITION_ID) return "Santa Run";
   if (score?.competitionId === CHRISTMAS_COMPETITION_ID) return "Christmas editie";
   if (score?.stageId && score.competitionId === INTERNAL_COMPETITION_CONFIG.competitionId) return getInternalStage(score.stageId).label;
   if (score?.competitionId === APS_COMPETITION_CONFIG.competitionId) return "DSR wedstrijd SVBB";
@@ -10279,6 +10282,7 @@ function openSignatureDialog(scoreId) {
 }
 
 function renderRanking() {
+  christmasEntry?.renderStandings($("#santaRankingStand"), { discipline: $("#rankDiscipline").value, competitionClass: $("#rankLevel").value });
   const discipline = $("#rankDiscipline").value || "all";
   const level = $("#rankLevel").value || "all";
   const scope = $("#rankScope").value || "all";
@@ -13943,27 +13947,24 @@ christmasEntry = createChristmasEntry($("#christmasPanel"), {
   isInternal: isInternalCompetitionClub,
   canEdit: () => isTrainer() && isInternalCompetitionClub(),
   toast: showToast,
-  saveRules: (rules) => {
-    if (!isInternalCompetitionClub() || !requireTrainer()) return;
-    if (state.scores.some((score) => score.competitionId === CHRISTMAS_COMPETITION_ID)) throw new Error("Puntentelling is vastgezet");
-    state.christmasRules = rules;
-    markDirty();
-    saveState();
-  },
   save: ({ draft, calc, rules, signatureDataUrl }) => {
-    if (!isInternalCompetitionClub() || !requireTrainer()) throw new Error("Alleen trainers van de interne competitie kunnen kerstscores opslaan");
-    const existing = draft.editScoreId ? state.scores.find((score) => score.id === draft.editScoreId && score.competitionId === CHRISTMAS_COMPETITION_ID) : null;
-    if (draft.editScoreId && !existing) throw new Error("Deze kerstscore bestaat niet meer");
+    if (!isInternalCompetitionClub() || !requireTrainer()) throw new Error("Alleen trainers van de interne competitie kunnen Santa Run-scores opslaan");
+    const existing = draft.editScoreId ? state.scores.find((score) => score.id === draft.editScoreId && score.competitionId === SANTA_COMPETITION_ID) : null;
+    if (draft.editScoreId && !existing) throw new Error("Deze Santa Run-score bestaat niet meer");
     const now = new Date().toISOString();
     const savedScore = {
       id: existing?.id || createId("christmas"),
-      competitionId: CHRISTMAS_COMPETITION_ID,
-      stageId: "christmas-course",
+      competitionId: SANTA_COMPETITION_ID,
+      stageId: "santa-run-2026",
+      maxPoints: 600,
       scoringType: rules.scoring,
       inputMode: "christmas",
       shooterId: draft.shooterId,
       discipline: "Interne competitie",
-      christmasHits: { ...draft.hits },
+      santaInput: { hits: { ...draft.hits }, ladderCompleted: draft.ladderCompleted, giftsPlaced: draft.giftsPlaced },
+      santaClassification: existing?.santaClassification || getSantaClassification(getShooter(draft.shooterId)),
+      santaPrecisionNet: calc.precisionNet,
+      santaDynamicNet: calc.dynamicNet,
       christmasRules: rules,
       christmasResult: calc.result,
       rawPoints: calc.rawPoints,
@@ -13975,34 +13976,32 @@ christmasEntry = createChristmasEntry($("#christmasPanel"), {
       notes: draft.notes,
       signatureDataUrl,
       signedAt: now,
-      agreementText: "Christmas editie: score en tijd akkoord door schutter",
+      agreementText: "Santa Run: stagescores, looptijd stage 2 t/m 7 en adviesregeling met klassement akkoord door schutter",
       createdAt: existing?.createdAt || now,
       updatedAt: now,
     };
     if (existing) state.scores = state.scores.map((score) => score.id === existing.id ? savedScore : score);
     else state.scores.push(savedScore);
-    // Leg ook de voorlopig gekozen regels vast zodra de wedstrijd begint.
-    state.christmasRules = { ...rules, updatedAt: state.christmasRules?.updatedAt || now };
-    logChange({ action: existing ? "edit" : "create", shooter: getShooter(savedScore.shooterId)?.name, context: "Christmas editie", changes: [`${formatNumber(calc.net, 0)} netto punten · ${formatNumber(calc.time, 2)} sec · eindscore ${formatNumber(calc.result, 3)}`] });
+    logChange({ action: existing ? "edit" : "create", shooter: getShooter(savedScore.shooterId)?.name, context: "Santa Run", changes: [`${formatNumber(calc.net, 0)} netto punten · ${formatNumber(calc.time, 2)} sec · Comstock dynamisch ${formatNumber(calc.result, 3)}`] });
     markDirty();
     saveState();
     render();
-    showToast("Kerstscore lokaal opgeslagen · cloud bevestigen…");
+    showToast("Santa Run-score lokaal opgeslagen · cloud bevestigen…");
     Promise.resolve(pushRemoteState({ force: true, expectedScoreIds: [savedScore.id] })).then((confirmed) => {
-      showToast(confirmed ? "Kerstscore opgeslagen en gesynchroniseerd" : "Kerstscore staat lokaal; controleer de synchronisatiestatus");
-    }).catch(() => showToast("Kerstscore staat lokaal; cloudopslag nog niet bevestigd"));
+      showToast(confirmed ? "Santa Run-score opgeslagen en gesynchroniseerd" : "Santa Run-score staat lokaal; controleer de synchronisatiestatus");
+    }).catch(() => showToast("Santa Run-score staat lokaal; cloudopslag nog niet bevestigd"));
   },
   remove: (id) => {
     if (!isInternalCompetitionClub() || !requireTrainer()) return false;
-    const score = state.scores.find((item) => item.id === id && item.competitionId === CHRISTMAS_COMPETITION_ID);
-    if (!score || !window.confirm("Deze kerstscore verwijderen? Bij verwijderen van de eerste ronde gaat de volgende ronde meetellen.")) return false;
+    const score = state.scores.find((item) => item.id === id && item.competitionId === SANTA_COMPETITION_ID);
+    if (!score || !window.confirm("Deze Santa Run-score verwijderen? Bij verwijderen van de eerste ronde gaat de volgende ronde meetellen.")) return false;
     recordDeletion(score.id);
     state.scores = state.scores.filter((item) => item.id !== score.id);
-    logChange({ action: "delete", shooter: getShooter(score.shooterId)?.name, context: "Christmas editie", changes: ["kerstscore verwijderd"] });
+    logChange({ action: "delete", shooter: getShooter(score.shooterId)?.name, context: "Santa Run", changes: ["Santa Run-score verwijderd"] });
     markDirty();
     saveState();
     render();
-    showToast("Kerstscore verwijderd");
+    showToast("Santa Run-score verwijderd");
     return true;
   },
 });

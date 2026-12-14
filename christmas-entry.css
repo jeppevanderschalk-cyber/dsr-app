@@ -48,3 +48,15 @@
   .christmas-stage input { width: 48px; }
   .christmas-stage .long-stage-step { min-width: 40px; }
 }
+
+/* Santa Run: expliciete keuzes per stage, ook op een telefoon. */
+.santa-choice { display: grid; gap: 8px; margin: 14px 0; }
+.santa-choice select { width: 100%; min-height: 44px; }
+.christmas-stage-heading > div { min-width: 0; }
+.christmas-stage-heading small { display: block; color: var(--muted, #aaa); margin-top: 6px; }
+@media (max-width: 500px) {
+  .christmas-stage .long-stage-line { grid-template-columns: minmax(0, 1fr) 44px 54px 44px; }
+  .christmas-stage input { width: 54px; }
+  .christmas-stage-heading { flex-wrap: wrap; }
+  .christmas-stage-heading > div { flex: 1 1 160px; }
+}
