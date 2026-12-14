@@ -2,12 +2,12 @@
 export const SANTA_COMPETITION_ID = "internal-santa-run-2026-v2";
 export const SANTA_RULES = Object.freeze({ version: 2, scoring: "split-comstock", precisionMaximum: 100, dynamicMaximum: 500, timeLimit: 300, opticMultiplier: 0.85 });
 export const SANTA_STAGES = Object.freeze([
-  { id: "baubles", label: "Stage 1 · Scherven brengen geluk", description: "2 kerstballen · 50 punten per geraakte bal. Zonder tijdsdruk; buiten de looptijd.", targetLabel: "Geraakte kerstballen", max: 2, maximum: 100, value: 50 },
-  { id: "sleigh", label: "Stage 2 · Arreslee", description: "Zittend vanuit de slee · 5 kerstballen · 10 punten per treffer.", targetLabel: "Geraakte kerstballen", max: 5, maximum: 50, value: 10 },
-  { id: "advent", label: "Stage 3 · Adventskalender", description: "Staand · 5 schoten op de feestdagen · voorstel: 20 punten per geldige treffer.", targetLabel: "Geldige treffers op feestdagen", max: 5, maximum: 100, value: 20 },
-  { id: "ladder", label: "Stage 4 · Ladder", description: "100 basispunten na uitvoering · iedere geraakte kerstbal −25 punten · minimaal 0 punten.", targetLabel: "Geraakte kerstballen (straf)", max: 5, maximum: 100, penalty: true },
-  { id: "cds", label: "Stage 5 · Foute kerst Hits", description: "5 kerst-cd’s · 10 punten per geraakte cd.", targetLabel: "Geraakte kerst-cd’s", max: 5, maximum: 50, value: 10 },
-  { id: "chimney", label: "Stage 6 · Schoorsteen", description: "Cadeaus geplaatst: +50 punten · 5 kaarsen · voorstel: 20 punten per omgeschoten kaars.", targetLabel: "Omgeschoten kaarsen", max: 5, maximum: 150, value: 20 },
+  { id: "baubles", label: "Stage 1 · Scherven brengen geluk", description: "Staand · dubbelloops jachtgeweer · 2 kerstballen · 50 punten per geraakte bal. Rustig, zonder tijdsdruk; buiten de looptijd.", targetLabel: "Geraakte kerstballen", max: 2, maximum: 100, value: 50 },
+  { id: "sleigh", label: "Stage 2 · Arreslee", description: "Zittend vanuit de arreslee met geweer PCC · 5 schoten op 5 kerstballen · 10 punten per treffer.", targetLabel: "Geraakte kerstballen", max: 5, maximum: 50, value: 10 },
+  { id: "advent", label: "Stage 3 · Adventskalender", description: "Staand · wapen ligt klaar met 2 magazijnen · 5 schoten op de feestdagen van de kalender · voorstel: 20 punten per geldige treffer.", targetLabel: "Geldige treffers op feestdagen", max: 5, maximum: 100, value: 20 },
+  { id: "ladder", label: "Stage 4 · Ladder", description: "Beklim de ladder; voet(en) op de bovenste trede · doel: de kerstboom · 100 basispunten na uitvoering · iedere geraakte kerstbal −25 punten · minimaal 0 punten.", targetLabel: "Geraakte kerstballen (straf)", max: 5, maximum: 100, penalty: true },
+  { id: "cds", label: "Stage 5 · Foute kerst Hits", description: "Houding vrij · beschiet de 5 kerst-cd’s · 10 punten per geraakte cd.", targetLabel: "Geraakte kerst-cd’s", max: 5, maximum: 50, value: 10 },
+  { id: "chimney", label: "Stage 6 · Schoorsteen", description: "Houding vrij · plaats de cadeaus in de schoorsteen: +50 punten · schiet de 5 kaarsen omver · voorstel: 20 punten per kaars.", targetLabel: "Omgeschoten kaarsen", max: 5, maximum: 150, value: 20 },
   { id: "rest", label: "Stage 7 · Uitrusten", description: "Liggend · 10 punten per kleiduif · maximaal 5 duiven. Laatste schot is einde tijd.", targetLabel: "Geraakte kleiduiven", max: 5, maximum: 50, value: 10 },
 ]);
 

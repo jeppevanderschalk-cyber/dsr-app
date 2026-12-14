@@ -13834,7 +13834,8 @@ function startApp(role, clubCode = DEFAULT_CLUB_CODE) {
   localStorage.setItem(CLUB_STORAGE_KEY, currentClubId);
   updateBrandLogos(currentClubId);
   state = loadState();
-  scoreEntryMode = "regular";
+  // Het actuele parcours opent direct, uitsluitend bij Interne competitie.
+  scoreEntryMode = isInternalCompetitionClub() ? "christmas" : "regular";
   christmasEntry?.reset("");
   scoreDraft = createEmptyDraft();
   lastSyncedAt = "";
