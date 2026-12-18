@@ -5,7 +5,25 @@ const number = (value, digits = 0) => Number(value || 0).toLocaleString("nl-NL",
 
 const hitInput = (stage) => `<div class="long-stage-line"><label for="santa-${stage.id}">${escape(stage.targetLabel)}<small>0 t/m ${stage.max} · vul ook 0 in</small></label><button class="long-stage-step" type="button" data-santa-step="${stage.id}" data-delta="-1" aria-label="${escape(stage.targetLabel)} verlagen">−</button><input id="santa-${stage.id}" type="number" min="0" max="${stage.max}" step="1" inputmode="numeric" required data-santa-hits="${stage.id}" placeholder="—" /><button class="long-stage-step" type="button" data-santa-step="${stage.id}" data-delta="1" aria-label="${escape(stage.targetLabel)} verhogen">+</button></div>`;
 
-const rankingMarkup = (groups) => groups.length ? groups.map((group) => `<h4>${escape(group.label)}</h4><div class="christmas-ranking">${group.entries.map(({ score, shooter, classification, calc, result, dynamicContribution, position }) => `<div><span>${position ?? "—"}</span><strong>${escape(shooter.name)}</strong><b>${score.status === "dq" ? "DQ" : `${number(result, 2)} pt`}</b><small>${score.status === "ended" ? "Einde wedstrijd · " : ""}Stage 1 ${number(calc.precisionNet)} + dynamisch ${number(dynamicContribution, 2)}${classification.optic ? " · daarna optic −15%" : ""} · ${number(calc.dynamicNet)}/500 in ${number(calc.time, 2)} sec</small></div>`).join("")}</div>`).join("") : `<div class="empty">Nog geen Santa Run-scores in dit klassement.</div>`;
+const opticPercent = number((1 - SANTA_RULES.opticMultiplier) * 100);
+const sightLabel = ({ optic }) => optic ? `Optiek · −${opticPercent}% op de eindscore` : "Keep en korrel · geen aftrek";
+const sightRules = `Per discipline (Pistool of Geweer) en klasse (A, B of C) is er één gezamenlijk klassement. Met keep en korrel geldt geen aftrek. Bij een red dot, holografisch vizier of vergrotende optiek gaat er ${opticPercent}% van de gewogen eindscore af, inclusief stage 1.`;
+
+function rankingRow({ score, shooter, classification, calc, baseResult, result, dynamicContribution, position }) {
+  const dq = score.status === "dq";
+  const ended = score.status === "ended";
+  const correction = classification.optic
+    ? `Optiek −${opticPercent}% · ${number(baseResult - result, 2)} pt aftrek`
+    : sightLabel(classification);
+  const details = dq || ended
+    ? (dq ? "Gediskwalificeerd" : "Einde wedstrijd")
+    : `Stage 1 (${number(calc.precisionNet)}) + ${number(dynamicContribution, 2)} = ${number(baseResult, 2)}&nbsp;pt<br>${correction}`;
+  return `<div><span>${position ?? "—"}</span><strong>${escape(shooter.name)}</strong>
+    <b>${dq ? "DQ" : `${number(result, 2)} pt`}</b>
+    <small>${details}<br>Dynamisch · ${number(calc.dynamicNet)}/500 in ${number(calc.time, 2)} sec</small></div>`;
+}
+
+const rankingMarkup = (groups) => groups.length ? groups.map((group) => `<h4>${escape(group.label)}</h4><div class="christmas-ranking">${group.entries.map(rankingRow).join("")}</div>`).join("") : `<div class="empty">Nog geen Santa Run-scores in dit klassement.</div>`;
 
 export function createSantaEntry(host, actions) {
   let draft = createSantaDraft();
@@ -13,12 +31,13 @@ export function createSantaEntry(host, actions) {
   const $ = (selector) => host.querySelector(selector);
   host.innerHTML = `
     <div class="christmas-heading"><img src="svbb-competition-christmas-logo-v2.png" alt="SVBB Santa Run" width="100" height="82" /><div><span class="christmas-kicker">Interne competitie · 7 stages</span><h3>Santa Run</h3><p>Stage 1 rustig. Daarna de cadeaus op tijd bezorgen.</p></div></div>
-    <p class="internal-help">Eén invoerkaart per ronde. Alleen de eerste ronde telt; volgende rondes zijn oefenrondes. Klasse en discipline worden bij de wedstrijdronde vastgelegd.</p>
+    <p class="internal-help">Eén invoerkaart per ronde. Alleen de eerste ronde telt; volgende rondes zijn oefenrondes. De app legt bij het opslaan de klasse, discipline en viziering uit het schuttersprofiel vast.</p>
     <a class="mini-action christmas-parcours-link" href="santa-run-2026-parcours.pdf" target="_blank" rel="noopener">Bekijk het parcours (PDF)</a>
     <details class="christmas-rules"><summary>Puntentelling en klassementen · adviesregeling</summary>
       <p><strong>Stage 1: maximaal 100 punten, zonder tijd.</strong> Deze punten worden nooit door een tijd gedeeld.</p>
       <p><strong>Stages 2 t/m 7: maximaal 500 punten, één gezamenlijke looptijd.</strong> Start bij stage 2, stop bij het laatste schot van stage 7. Maximaal 300 seconden; bij het tijdsignaal stopt de ronde en noteer je 300 seconden en de behaalde treffers.</p>
-      <p>Rekenwijze: <strong>stage 1 + 500 × (eigen dynamische punten/seconde ÷ beste dynamische punten/seconde in hetzelfde klassement)</strong>. Maximum 600 punten. Apart klassement per discipline (Pistool/Geweer) en klasse A/B/C. De bestaande optic-correctie van −15% geldt op de eindscore.</p>
+      <p>Rekenwijze: <strong>stage 1 + 500 × (eigen dynamische punten/seconde ÷ beste dynamische punten/seconde in hetzelfde klassement)</strong>. Maximum 600 punten. De beste hitfactor wordt bepaald vóór de optiekaftrek.</p>
+      <p><strong>Viziering</strong> · ${sightRules} Zet voor alle drie de soorten optiek ‘Optic schutter’ aan in het profiel.</p>
       <p>De PDF noemt één Comstock-score voor het hele parcours. Deze adviesregeling splitst de rustige stage daarvan af. De dynamische Comstock-score (punten van stage 2 t/m 7 ÷ looptijd) × 100 blijft ter controle zichtbaar.</p>
       <p><strong>Voorgestelde uitwerking:</strong> stage 1: 50 per bal; stage 2 en 5: 10 per doel; stage 3: 20 per geldige treffer, maximaal 5; stage 4: 5 schoten, 20 per treffer op de kerstboom, −25 per geraakte kerstbal, minimaal 0; stage 6: 20 per kaars plus 50 voor de cadeaus; stage 7: 10 per duif, maximaal 5. Bij stage 3 telt een feestdag alleen eenmaal; de briefing bepaalt de vijf geldige doelen. Geen extra misserstraf: een gemist doel levert 0 op.</p>
       <p>Deze uitwerking voor stage 3 en de kaarsen moet vóór de wedstrijd in de briefing vaststaan. De regeling geldt voor alle nieuwe Santa Run-scores en is niet tijdens de wedstrijd aanpasbaar. Een klassement met één deelnemer krijgt de volle dynamische bijdrage bij een positieve hitfactor. Scores blijven voorlopig zolang deelnemers nog moeten schieten. Exact gelijke eindscores delen een plaats. DQ en einde wedstrijd: 0 punten; DQ krijgt geen plaats.</p>
@@ -34,7 +53,7 @@ export function createSantaEntry(host, actions) {
         ${stage.id === "chimney" ? `<label class="santa-choice"><span>Cadeaus in de schoorsteen geplaatst?</span><select required data-santa-choice="giftsPlaced"><option value="">Kies ja of nee</option><option value="yes">Ja · +50 punten</option><option value="no">Nee · +0 punten</option></select></label>` : ""}
       </section>`).join("")}</div>
       <div class="field-grid"><label><span>Looptijd alleen stage 2 t/m 7 (seconden)</span><input type="text" inputmode="decimal" placeholder="Bijvoorbeeld 125,50 · max. 300" data-christmas-time required /><small>Stage 1 nooit meetellen. Eén doorlopende tijd voor stage 2 t/m 7.</small></label><label><span>Status</span><select data-christmas-status><option value="normal">Normaal</option><option value="ended">Einde wedstrijd · 0 punten</option><option value="dq">DQ · 0 punten</option></select></label><label><span>Opmerkingen</span><input type="text" maxlength="500" placeholder="Optioneel" data-christmas-notes /></label></div>
-      <section class="long-course-total-card christmas-total" aria-label="Santa Run score"><span>Behaalde parcours­punten · maximaal 600</span><strong data-christmas-result>—</strong><small data-christmas-breakdown></small><small>De gewogen eindscore wordt in het eigen klassement berekend.</small></section>
+      <section class="long-course-total-card christmas-total" aria-label="Santa Run score"><span>Behaalde parcours­punten · maximaal 600</span><strong data-christmas-result>—</strong><small data-christmas-breakdown></small><small>De app berekent de gewogen eindscore in het klassement.</small><small data-santa-sight></small></section>
       <p class="internal-help" data-christmas-error role="status"></p>
       <section class="signature-panel"><div class="signature-heading"><div><strong>Akkoord schutter</strong><small data-christmas-signature-status>Laat de schutter tekenen voor akkoord van score en tijd.</small></div><button class="mini-action" type="button" data-christmas-clear-signature>Wissen</button></div><canvas class="christmas-signature" aria-label="Handtekening Santa Run score akkoord"></canvas></section>
       <p class="edit-score-notice" data-christmas-edit-notice hidden>Je wijzigt een opgeslagen ronde. Laat de schutter opnieuw tekenen.</p>
@@ -113,7 +132,8 @@ export function createSantaEntry(host, actions) {
     const existing = state.scores.find((score) => score.id === draft.editScoreId);
     $("[data-santa-old-ladder]").hidden = !existing || Object.hasOwn(existing.santaInput.hits, "tree");
     const c = existing?.santaClassification || getSantaClassification(shooter);
-    $("[data-santa-classification]").textContent = shooter ? `${c.discipline} · Klasse ${c.competitionClass}${c.optic ? " · Optic −15% op eindscore" : ""}` : "";
+    $("[data-santa-classification]").textContent = shooter ? `${c.discipline} · Klasse ${c.competitionClass} · ${sightLabel(c)}` : "";
+    $("[data-santa-sight]").textContent = shooter && !blocked ? sightLabel(c) : "";
     const rounds = state.scores.filter((score) => score.competitionId === SANTA_COMPETITION_ID && score.shooterId === draft.shooterId);
     $("[data-christmas-duplicate]").hidden = !rounds.length || Boolean(draft.editScoreId);
     $("[data-christmas-duplicate]").textContent = `Er zijn al ${rounds.length} Santa Run-rondes. Een nieuwe ronde is een oefenronde; de eerste blijft tellen.`;
@@ -126,7 +146,8 @@ export function createSantaEntry(host, actions) {
     $("[data-christmas-results]").innerHTML = records.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).map((score) => {
       const shooter = state.shooters.find((person) => person.id === score.shooterId);
       const calc = calculateSantaScore({ ...score.santaInput, time: score.time, status: score.status || "normal" });
-      return `<article class="score-progress-card"><header><div><strong>${escape(shooter?.name || "Verwijderde schutter")}</strong><small>${firstIds.has(score.id) ? "Wedstrijdronde" : "Oefenronde"} · ${score.status === "dq" ? "DQ" : score.status === "ended" ? "Einde wedstrijd" : "Normaal"} · ${escape(new Date(score.createdAt).toLocaleString("nl-NL"))}</small></div><strong>${number(calc.net)} / 600 pt</strong></header><p>Stage 1 ${number(calc.precisionNet)} pt · Stage 2–7 ${number(calc.dynamicNet)} pt · ${number(calc.time, 2)} sec · Comstock dynamisch ${number(calc.result, 3)}</p><details><summary>Stages en opmerkingen</summary><p>${SANTA_STAGES.map((stage, index) => {
+      const classification = score.santaClassification || getSantaClassification(shooter);
+      return `<article class="score-progress-card"><header><div><strong>${escape(shooter?.name || "Verwijderde schutter")}</strong><small>${firstIds.has(score.id) ? "Wedstrijdronde" : "Oefenronde"} · ${score.status === "dq" ? "DQ" : score.status === "ended" ? "Einde wedstrijd" : "Normaal"} · ${escape(new Date(score.createdAt).toLocaleString("nl-NL"))}</small></div><strong>${number(calc.net)} / 600 pt</strong></header><p>Parcourspunten · ${classification.optic ? "Optiek" : "Keep en korrel"}</p><p>Stage 1 ${number(calc.precisionNet)} pt · Stage 2–7 ${number(calc.dynamicNet)} pt · ${number(calc.time, 2)} sec · Comstock dynamisch ${number(calc.result, 3)}</p><details><summary>Stages en opmerkingen</summary><p>${SANTA_STAGES.map((stage, index) => {
         const s = calc.stages[index];
         const targets = stage.id === "ladder"
           ? `${s.treeHits === null ? "oude puntentelling" : `${s.treeHits}/5 boomtreffers`} · ${s.hits} ${s.hits === 1 ? "strafbal" : "strafballen"}`
@@ -234,7 +255,7 @@ export function createSantaEntry(host, actions) {
       const c = entries[0].classification;
       return (discipline === "all" || c.discipline === discipline) && (competitionClass === "all" || c.competitionClass === competitionClass);
     });
-    target.innerHTML = `<h3>Santa Run · klassementen</h3><p class="muted">Eerste ronde per schutter · maximaal 600 punten · stage 1 zonder tijd · voorlopig tot iedereen heeft geschoten. De discipline- en klassefilters hierboven gelden ook hier.</p>${rankingMarkup(groups)}`;
+    target.innerHTML = `<h3>Santa Run · klassementen</h3><p class="muted">Eerste ronde per schutter · maximaal 600 punten · stage 1 zonder tijd · voorlopig tot iedereen heeft geschoten. De discipline- en klassefilters hierboven gelden ook hier.</p><p class="muted">${sightRules}</p>${rankingMarkup(groups)}`;
   }
   return { render, reset, renderStandings, isSaving: () => saving };
 }
