@@ -1,4 +1,4 @@
-const CACHE_NAME = "dsr-score-cache-v162";
+const CACHE_NAME = "dsr-score-cache-v163";
 const ASSETS = [
   "./",
   "index.html",
@@ -30,7 +30,11 @@ self.addEventListener("install", (event) => {
   // Best-effort cachen: één ontbrekend bestand mag de installatie niet blokkeren
   // (cache.addAll zou dan volledig falen en de service worker nooit activeren).
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => Promise.allSettled(ASSETS.map((asset) => cache.add(asset)))),
+    caches.open(CACHE_NAME).then((cache) => Promise.allSettled(ASSETS.map((asset) => {
+      // Laad de invoer en puntentelling samen opnieuw bij een nieuwe appversie.
+      const refresh = asset === "santa-entry.mjs" || asset === "santa-course.mjs";
+      return cache.add(refresh ? new Request(asset, { cache: "reload" }) : asset);
+    }))),
   );
   self.skipWaiting();
 });

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { SANTA_STAGES, SANTA_COMPETITION_ID, createSantaDraft, calculateSantaScore, getSantaRanking, getSantaClassification } from "./santa-course.mjs";
 
-const full = (overrides = {}) => ({ ...createSantaDraft("a"), hits: { baubles: 2, sleigh: 5, advent: 5, ladder: 0, cds: 5, chimney: 5, rest: 5 }, ladderCompleted: "yes", giftsPlaced: "yes", time: "100", ...overrides });
+const full = (overrides = {}) => ({ ...createSantaDraft("a"), hits: { baubles: 2, sleigh: 5, advent: 5, tree: 5, ladder: 0, cds: 5, chimney: 5, rest: 5 }, ladderCompleted: "yes", giftsPlaced: "yes", time: "100", ...overrides });
 const shooter = (id, extra = {}) => ({ id, name: id, competitionClass: "A", competitionDiscipline: "Geweer", ...extra });
 const record = (id, shooterId, draft = full(), extra = {}) => ({ id, shooterId, competitionId: SANTA_COMPETITION_ID, santaInput: draft, time: draft.time, status: draft.status, createdAt: "2026-12-10T12:00:00Z", ...extra });
 
@@ -30,8 +30,39 @@ test("lege stage is geen nul; ongeldige aantallen, keuzes en tijden worden gewei
   assert.throws(() => calculateSantaScore(full({ status: "unknown" })), /status/);
 });
 
-test("ladderbasis vereist uitvoering; straf blijft in eigen stage en zakt niet onder nul", () => {
-  assert.equal(calculateSantaScore(full({ ladderCompleted: "no" })).dynamicNet, 400);
+test("stage 4 telt 0 t/m 5 boomtreffers van 20 punten en vereist expliciete invoer", () => {
+  assert.equal(createSantaDraft().hits.tree, "");
+  const withTree = (tree) => full({ hits: { ...full().hits, tree } });
+  for (let hits = 0; hits <= 5; hits++) {
+    const calc = calculateSantaScore(withTree(String(hits)));
+    assert.equal(calc.stages[3].treeHits, hits);
+    assert.equal(calc.stages[3].net, hits * 20);
+    assert.equal(calc.dynamicNet, 400 + hits * 20);
+    assert.equal(calc.net, 500 + hits * 20);
+  }
+  for (const input of ["", " ", null, undefined, -1, 0.5, 6, NaN, Infinity]) {
+    assert.throws(() => calculateSantaScore(withTree(input)), /kerstboom/);
+  }
+  assert.throws(() => calculateSantaScore(full({ ladderCompleted: "no" })), /uitgevoerde/);
+  assert.equal(calculateSantaScore({ ...withTree(0), ladderCompleted: "no" }).dynamicNet, 400);
+});
+
+test("oude rondes behouden hun ladderpunten zonder fictieve boomtreffers in het klassement", () => {
+  const old = full();
+  delete old.hits.tree;
+  old.hits.ladder = 2;
+  const current = full({ hits: { ...full().hits, tree: 3, ladder: 1 } });
+  const [group] = getSantaRanking([record("a", "a", old), record("b", "b", current)], [shooter("a"), shooter("b")]);
+  assert.equal(group.entries[0].calc.stages[3].treeHits, null);
+  assert.equal(group.entries[0].calc.stages[3].net, 50);
+  assert.equal(group.entries[1].calc.stages[3].net, 35);
+  assert.equal(group.bestHitfactor, 4.5);
+});
+
+test("kerstbalstraf blijft in eigen stage en zakt niet onder nul", () => {
+  const partial = calculateSantaScore(full({ hits: { ...full().hits, tree: 1, ladder: 1 } }));
+  assert.equal(partial.penaltyPoints, 20);
+  assert.equal(partial.net, 500);
   assert.equal(calculateSantaScore(full({ hits: { ...full().hits, ladder: 2 } })).dynamicNet, 450);
   const calc = calculateSantaScore(full({ hits: { ...full().hits, ladder: 5 } }));
   assert.equal(calc.stages.find((s) => s.id === "ladder").penalty, 125);
@@ -84,7 +115,7 @@ test("gelijke resultaten delen een plaats; DQ en einde tellen niet als beste hit
 });
 
 test("nul dynamische punten veroorzaken geen deling door nul of tijdsbonus", () => {
-  const zero = full({ hits: { baubles: 2, sleigh: 0, advent: 0, ladder: 0, cds: 0, chimney: 0, rest: 0 }, ladderCompleted: "no", giftsPlaced: "no" });
+  const zero = full({ hits: { baubles: 2, sleigh: 0, advent: 0, tree: 0, ladder: 0, cds: 0, chimney: 0, rest: 0 }, ladderCompleted: "no", giftsPlaced: "no" });
   const [group] = getSantaRanking([record("a", "a", zero)], [shooter("a")]);
   assert.equal(group.bestHitfactor, 0);
   assert.equal(group.entries[0].result, 100);

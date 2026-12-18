@@ -1,7 +1,9 @@
-import { SANTA_STAGES, SANTA_RULES, SANTA_COMPETITION_ID, createSantaDraft, calculateSantaScore, getSantaRanking, getSantaClassification } from "./santa-course.mjs";
+import { SANTA_STAGES, SANTA_TREE, calculateSantaStage, SANTA_RULES, SANTA_COMPETITION_ID, createSantaDraft, calculateSantaScore, getSantaRanking, getSantaClassification } from "./santa-course.mjs";
 import { CHRISTMAS_COMPETITION_ID } from "./christmas-course.mjs";
 const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 const number = (value, digits = 0) => Number(value || 0).toLocaleString("nl-NL", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+const hitInput = (stage) => `<div class="long-stage-line"><label for="santa-${stage.id}">${escape(stage.targetLabel)}<small>0 t/m ${stage.max} · vul ook 0 in</small></label><button class="long-stage-step" type="button" data-santa-step="${stage.id}" data-delta="-1" aria-label="${escape(stage.targetLabel)} verlagen">−</button><input id="santa-${stage.id}" type="number" min="0" max="${stage.max}" step="1" inputmode="numeric" required data-santa-hits="${stage.id}" placeholder="—" /><button class="long-stage-step" type="button" data-santa-step="${stage.id}" data-delta="1" aria-label="${escape(stage.targetLabel)} verhogen">+</button></div>`;
 
 const rankingMarkup = (groups) => groups.length ? groups.map((group) => `<h4>${escape(group.label)}</h4><div class="christmas-ranking">${group.entries.map(({ score, shooter, classification, calc, result, dynamicContribution, position }) => `<div><span>${position ?? "—"}</span><strong>${escape(shooter.name)}</strong><b>${score.status === "dq" ? "DQ" : `${number(result, 2)} pt`}</b><small>${score.status === "ended" ? "Einde wedstrijd · " : ""}Stage 1 ${number(calc.precisionNet)} + dynamisch ${number(dynamicContribution, 2)}${classification.optic ? " · daarna optic −15%" : ""} · ${number(calc.dynamicNet)}/500 in ${number(calc.time, 2)} sec</small></div>`).join("")}</div>`).join("") : `<div class="empty">Nog geen Santa Run-scores in dit klassement.</div>`;
 
@@ -18,15 +20,17 @@ export function createSantaEntry(host, actions) {
       <p><strong>Stages 2 t/m 7: maximaal 500 punten, één gezamenlijke looptijd.</strong> Start bij stage 2, stop bij het laatste schot van stage 7. Maximaal 300 seconden; bij het tijdsignaal stopt de ronde en noteer je 300 seconden en de behaalde treffers.</p>
       <p>Rekenwijze: <strong>stage 1 + 500 × (eigen dynamische punten/seconde ÷ beste dynamische punten/seconde in hetzelfde klassement)</strong>. Maximum 600 punten. Apart klassement per discipline (Pistool/Geweer) en klasse A/B/C. De bestaande optic-correctie van −15% geldt op de eindscore.</p>
       <p>De PDF noemt één Comstock-score voor het hele parcours. Deze adviesregeling splitst de rustige stage daarvan af. De dynamische Comstock-score (punten van stage 2 t/m 7 ÷ looptijd) × 100 blijft ter controle zichtbaar.</p>
-      <p><strong>Voorgestelde uitwerking:</strong> stage 1: 50 per bal; stage 2 en 5: 10 per doel; stage 3: 20 per geldige treffer, maximaal 5; stage 4: 100 na uitvoering, −25 per kerstbal, minimaal 0; stage 6: 20 per kaars plus 50 voor de cadeaus; stage 7: 10 per duif, maximaal 5. Bij stage 3 telt een feestdag alleen eenmaal; de briefing bepaalt de vijf geldige doelen. Geen extra misserstraf: een gemist doel levert 0 op.</p>
+      <p><strong>Voorgestelde uitwerking:</strong> stage 1: 50 per bal; stage 2 en 5: 10 per doel; stage 3: 20 per geldige treffer, maximaal 5; stage 4: 5 schoten, 20 per treffer op de kerstboom, −25 per geraakte kerstbal, minimaal 0; stage 6: 20 per kaars plus 50 voor de cadeaus; stage 7: 10 per duif, maximaal 5. Bij stage 3 telt een feestdag alleen eenmaal; de briefing bepaalt de vijf geldige doelen. Geen extra misserstraf: een gemist doel levert 0 op.</p>
       <p>Deze uitwerking voor stage 3 en de kaarsen moet vóór de wedstrijd in de briefing vaststaan. De regeling geldt voor alle nieuwe Santa Run-scores en is niet tijdens de wedstrijd aanpasbaar. Een klassement met één deelnemer krijgt de volle dynamische bijdrage bij een positieve hitfactor. Scores blijven voorlopig zolang deelnemers nog moeten schieten. Exact gelijke eindscores delen een plaats. DQ en einde wedstrijd: 0 punten; DQ krijgt geen plaats.</p>
     </details>
     <form class="score-form christmas-form" data-christmas-form>
       <label><span>Schutter</span><select data-christmas-shooter required></select></label>
       <p class="internal-help" data-santa-classification></p><p class="duplicate-score-warning-pink" data-christmas-duplicate hidden></p>
       <div class="christmas-stages">${SANTA_STAGES.map((stage, index) => `<section class="long-stage-card christmas-stage${stage.penalty ? " christmas-stage-penalty" : ""}"><div class="christmas-stage-heading"><span class="christmas-stage-number">${index + 1}</span><div><h4>${escape(stage.label)}</h4><p>${escape(stage.description)}</p><small>${index === 0 ? "Zonder tijd · " : "Binnen de gezamenlijke looptijd · "}max. ${stage.maximum} pt</small></div><strong data-santa-total="${stage.id}">—</strong></div>
-        ${stage.id === "ladder" ? `<label class="santa-choice"><span>Ladderstage uitgevoerd?</span><select required data-santa-choice="ladderCompleted"><option value="">Kies ja of nee</option><option value="yes">Ja · 100 basispunten</option><option value="no">Nee · 0 punten</option></select></label>` : ""}
-        <div class="long-stage-line"><label for="santa-${stage.id}">${escape(stage.targetLabel)}<small>0 t/m ${stage.max} · vul ook 0 bewust in</small></label><button class="long-stage-step" type="button" data-santa-step="${stage.id}" data-delta="-1" aria-label="${escape(stage.targetLabel)} verlagen">−</button><input id="santa-${stage.id}" type="number" min="0" max="${stage.max}" step="1" inputmode="numeric" required data-santa-hits="${stage.id}" placeholder="—" /><button class="long-stage-step" type="button" data-santa-step="${stage.id}" data-delta="1" aria-label="${escape(stage.targetLabel)} verhogen">+</button></div>
+        ${stage.id === "ladder" ? `<label class="santa-choice"><span>Ladderstage uitgevoerd?</span><select required data-santa-choice="ladderCompleted"><option value="">Kies ja of nee</option><option value="yes">Ja</option><option value="no">Nee · 0 punten</option></select></label>
+        ${hitInput(SANTA_TREE)}
+        <small data-santa-old-ladder hidden>Bij deze ronde gold de oude puntentelling. Vul voor de nieuwe berekening het aantal boomtreffers in.</small>` : ""}
+        ${hitInput(stage)}
         ${stage.id === "chimney" ? `<label class="santa-choice"><span>Cadeaus in de schoorsteen geplaatst?</span><select required data-santa-choice="giftsPlaced"><option value="">Kies ja of nee</option><option value="yes">Ja · +50 punten</option><option value="no">Nee · +0 punten</option></select></label>` : ""}
       </section>`).join("")}</div>
       <div class="field-grid"><label><span>Looptijd alleen stage 2 t/m 7 (seconden)</span><input type="text" inputmode="decimal" placeholder="Bijvoorbeeld 125,50 · max. 300" data-christmas-time required /><small>Stage 1 nooit meetellen. Eén doorlopende tijd voor stage 2 t/m 7.</small></label><label><span>Status</span><select data-christmas-status><option value="normal">Normaal</option><option value="ended">Einde wedstrijd · 0 punten</option><option value="dq">DQ · 0 punten</option></select></label><label><span>Opmerkingen</span><input type="text" maxlength="500" placeholder="Optioneel" data-christmas-notes /></label></div>
@@ -75,7 +79,7 @@ export function createSantaEntry(host, actions) {
   }
   function refreshDraft() {
     $("[data-christmas-shooter]").value = draft.shooterId;
-    for (const stage of SANTA_STAGES) $(`[data-santa-hits="${stage.id}"]`).value = draft.hits[stage.id];
+    for (const input of host.querySelectorAll("[data-santa-hits]")) input.value = draft.hits[input.dataset.santaHits];
     for (const input of host.querySelectorAll("[data-santa-choice]")) input.value = draft[input.dataset.santaChoice];
     $("[data-christmas-time]").value = draft.time;
     $("[data-christmas-notes]").value = draft.notes;
@@ -87,16 +91,12 @@ export function createSantaEntry(host, actions) {
     const blocked = draft.status !== "normal";
     for (const input of host.querySelectorAll("[data-santa-hits], [data-santa-choice], [data-christmas-time]")) input.required = !blocked;
     for (const stage of SANTA_STAGES) {
-      let net = null;
-      if (draft.hits[stage.id] !== "") {
-        const hits = Number(draft.hits[stage.id]);
-        if (Number.isInteger(hits) && hits >= 0 && hits <= stage.max) {
-          if (stage.id === "ladder") net = draft.ladderCompleted === "yes" ? Math.max(0, 100 - 25 * hits) : draft.ladderCompleted === "no" && hits === 0 ? 0 : null;
-          else if (stage.id === "chimney") net = draft.giftsPlaced ? hits * 20 + (draft.giftsPlaced === "yes" ? 50 : 0) : null;
-          else net = hits * stage.value;
-        }
+      const total = $(`[data-santa-total="${stage.id}"]`);
+      try {
+        total.textContent = `${calculateSantaStage(stage, draft).net} pt`;
+      } catch {
+        total.textContent = "—";
       }
-      $(`[data-santa-total="${stage.id}"]`).textContent = net === null ? "—" : `${net} pt`;
     }
     try {
       const calc = calculateSantaScore(draft);
@@ -111,6 +111,7 @@ export function createSantaEntry(host, actions) {
     const state = actions.getState();
     const shooter = state.shooters.find((person) => person.id === draft.shooterId);
     const existing = state.scores.find((score) => score.id === draft.editScoreId);
+    $("[data-santa-old-ladder]").hidden = !existing || Object.hasOwn(existing.santaInput.hits, "tree");
     const c = existing?.santaClassification || getSantaClassification(shooter);
     $("[data-santa-classification]").textContent = shooter ? `${c.discipline} · Klasse ${c.competitionClass}${c.optic ? " · Optic −15% op eindscore" : ""}` : "";
     const rounds = state.scores.filter((score) => score.competitionId === SANTA_COMPETITION_ID && score.shooterId === draft.shooterId);
@@ -125,7 +126,13 @@ export function createSantaEntry(host, actions) {
     $("[data-christmas-results]").innerHTML = records.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).map((score) => {
       const shooter = state.shooters.find((person) => person.id === score.shooterId);
       const calc = calculateSantaScore({ ...score.santaInput, time: score.time, status: score.status || "normal" });
-      return `<article class="score-progress-card"><header><div><strong>${escape(shooter?.name || "Verwijderde schutter")}</strong><small>${firstIds.has(score.id) ? "Wedstrijdronde" : "Oefenronde"} · ${score.status === "dq" ? "DQ" : score.status === "ended" ? "Einde wedstrijd" : "Normaal"} · ${escape(new Date(score.createdAt).toLocaleString("nl-NL"))}</small></div><strong>${number(calc.net)} / 600 pt</strong></header><p>Stage 1 ${number(calc.precisionNet)} pt · Stage 2–7 ${number(calc.dynamicNet)} pt · ${number(calc.time, 2)} sec · Comstock dynamisch ${number(calc.result, 3)}</p><details><summary>Stages en opmerkingen</summary><p>${SANTA_STAGES.map((stage) => { const s = calc.stages.find((s) => s.id === stage.id); return `${escape(stage.label)}: ${s.hits} ${stage.penalty ? "straftreffers" : "treffers"} · ${s.net}/${stage.maximum} pt`; }).join("<br>")}</p><p>Ladder uitgevoerd: ${score.santaInput.ladderCompleted === "yes" ? "ja" : "nee"} · Cadeaus geplaatst: ${score.santaInput.giftsPlaced === "yes" ? "ja" : "nee"}</p>${score.notes ? `<p>${escape(score.notes)}</p>` : ""}</details><div class="score-row-actions">${canEdit ? `<button class="mini-action" type="button" data-christmas-edit="${escape(score.id)}">Wijzig</button><button class="mini-action" type="button" data-christmas-delete="${escape(score.id)}">Verwijder</button>` : ""}${score.signatureDataUrl ? `<button class="mini-action" type="button" data-view-signature="${escape(score.id)}">Handtekening</button>` : ""}</div></article>`;
+      return `<article class="score-progress-card"><header><div><strong>${escape(shooter?.name || "Verwijderde schutter")}</strong><small>${firstIds.has(score.id) ? "Wedstrijdronde" : "Oefenronde"} · ${score.status === "dq" ? "DQ" : score.status === "ended" ? "Einde wedstrijd" : "Normaal"} · ${escape(new Date(score.createdAt).toLocaleString("nl-NL"))}</small></div><strong>${number(calc.net)} / 600 pt</strong></header><p>Stage 1 ${number(calc.precisionNet)} pt · Stage 2–7 ${number(calc.dynamicNet)} pt · ${number(calc.time, 2)} sec · Comstock dynamisch ${number(calc.result, 3)}</p><details><summary>Stages en opmerkingen</summary><p>${SANTA_STAGES.map((stage, index) => {
+        const s = calc.stages[index];
+        const targets = stage.id === "ladder"
+          ? `${s.treeHits === null ? "oude puntentelling" : `${s.treeHits}/5 boomtreffers`} · ${s.hits} ${s.hits === 1 ? "strafbal" : "strafballen"}`
+          : `${s.hits} treffers`;
+        return `${escape(stage.label)}: ${targets} · ${s.net}/${stage.maximum} pt`;
+      }).join("<br>")}</p><p>Ladder uitgevoerd: ${score.santaInput.ladderCompleted === "yes" ? "ja" : "nee"} · Cadeaus geplaatst: ${score.santaInput.giftsPlaced === "yes" ? "ja" : "nee"}</p>${score.notes ? `<p>${escape(score.notes)}</p>` : ""}</details><div class="score-row-actions">${canEdit ? `<button class="mini-action" type="button" data-christmas-edit="${escape(score.id)}">Wijzig</button><button class="mini-action" type="button" data-christmas-delete="${escape(score.id)}">Verwijder</button>` : ""}${score.signatureDataUrl ? `<button class="mini-action" type="button" data-view-signature="${escape(score.id)}">Handtekening</button>` : ""}</div></article>`;
     }).join("");
     const legacy = state.scores.filter((score) => score.competitionId === CHRISTMAS_COMPETITION_ID);
     $("[data-santa-legacy]").hidden = !legacy.length;
@@ -160,9 +167,10 @@ export function createSantaEntry(host, actions) {
     if (!actions.isInternal() || !actions.canEdit() || saving) return;
     const step = event.target.closest("[data-santa-step]");
     if (step) {
-      const stage = SANTA_STAGES.find((s) => s.id === step.dataset.santaStep);
-      draft.hits[stage.id] = String(Math.max(0, Math.min(stage.max, (Number(draft.hits[stage.id]) || 0) + Number(step.dataset.delta))));
-      $(`[data-santa-hits="${stage.id}"]`).value = draft.hits[stage.id]; clearSignature(); updateTotals();
+      const id = step.dataset.santaStep;
+      const input = $(`[data-santa-hits="${id}"]`);
+      draft.hits[id] = String(Math.max(0, Math.min(Number(input.max), (Number(draft.hits[id]) || 0) + Number(step.dataset.delta))));
+      input.value = draft.hits[id]; clearSignature(); updateTotals();
     }
     if (event.target.closest("[data-christmas-clear-signature]")) clearSignature();
     if (event.target.closest("[data-christmas-reset]")) reset();
@@ -170,7 +178,7 @@ export function createSantaEntry(host, actions) {
     if (edit) {
       const record = actions.getState().scores.find((s) => s.id === edit.dataset.christmasEdit && s.competitionId === SANTA_COMPETITION_ID);
       if (!record) return;
-      draft = { ...createSantaDraft(record.shooterId), ...structuredClone(record.santaInput), shooterId: record.shooterId, time: record.time, notes: record.notes || "", status: record.status || "normal", editScoreId: record.id };
+      draft = { ...createSantaDraft(record.shooterId), ...structuredClone(record.santaInput), hits: { tree: "", ...record.santaInput.hits }, shooterId: record.shooterId, time: record.time, notes: record.notes || "", status: record.status || "normal", editScoreId: record.id };
       clearSignature(); refreshDraft(); render(true); $("[data-christmas-form]").scrollIntoView({ behavior: "smooth", block: "start" });
     }
     const remove = event.target.closest("[data-christmas-delete]");
