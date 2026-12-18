@@ -3413,10 +3413,13 @@ select:focus {
   transform: scale(1.5);
 }
 
-.beamer-overlay:not(.is-internal-competition) .beamer-wide-logo.is-dsr-rounds-logo {
+.beamer-overlay .beamer-wide-logo.is-christmas-logo {
   align-self: center;
-  width: clamp(180px, 26vw, 360px);
   transform: none;
+}
+
+.beamer-overlay:not(.is-internal-competition) .beamer-wide-logo.is-christmas-logo {
+  width: clamp(180px, 26vw, 360px);
 }
 
 .beamer-overlay:not(.is-internal-competition) .beamer-header-title-image {
@@ -6168,7 +6171,7 @@ dialog .primary-action::after {
     <section class="beamer-overlay" id="beamerOverlay" hidden aria-label="Live score beamerweergave">
       <div class="beamer-shell">
         <header class="beamer-header">
-          <img src="SVBB-kogel-transparant-v2.gif" alt="SVBB" class="beamer-wide-logo" id="beamerWideLogo" hidden />
+          <img alt="" class="beamer-wide-logo" id="beamerWideLogo" hidden />
           <div class="beamer-brand" id="beamerBrand">
             <img src="svbb-login-logo-4.png" alt="SVBB" id="beamerLogoImage" hidden />
           </div>
@@ -11128,33 +11131,27 @@ function renderBeamerBoard() {
   const clubTitle = $("#beamerClubTitle");
   const code = normalizeClubCode(currentClubId);
   clubTitle.textContent = code === "SVBB" ? "Resultaat training" : getClubLabel();
-  // De rondesweergave van SVBB toont het DSR-kerstlogo; overige SVBB-weergaven
-  // en de interne competitie tonen het brede SVBB-logo links. Andere
-  // clubs vallen terug op het ronde clublogo met naam. De interne competitie
-  // toont daarnaast een titelafbeelding rechts in plaats van de apart
-  // gerenderde neon-titeltekst.
-  const useWideLogo = code === "SVBB" || code === "INTERNE-COMPETITIE";
-  const useDsrRoundsLogo = code === "SVBB" && beamerMode === "rounds";
-  const useFullBanner = code === "INTERNE-COMPETITIE";
+  const internalMode = isInternalCompetitionClub();
+  const useWideLogo = code === "SVBB" || internalMode;
+  const useChristmasLogo = internalMode || (code === "SVBB" && beamerMode === "rounds");
   const wideLogo = $("#beamerWideLogo");
   const brand = $("#beamerBrand");
   const titleImage = $("#beamerTitleImage");
   if (wideLogo) {
     wideLogo.hidden = !useWideLogo;
-    wideLogo.src = useDsrRoundsLogo ? "dsr-christmas-rounds-reclining-clean.png" : "SVBB-kogel-transparant-v2.gif";
-    wideLogo.alt = useDsrRoundsLogo ? "Kerstman kijkt naar de uitslagen" : "SVBB";
-    wideLogo.classList.toggle("is-dsr-rounds-logo", useDsrRoundsLogo);
+    wideLogo.src = useChristmasLogo ? "dsr-christmas-rounds-reclining-clean.png" : "SVBB-kogel-transparant-v2.gif";
+    wideLogo.alt = useChristmasLogo ? "Kerstman kijkt naar de uitslagen" : "SVBB";
+    wideLogo.classList.toggle("is-christmas-logo", useChristmasLogo);
   }
   if (brand) brand.hidden = useWideLogo;
-  clubTitle.hidden = useFullBanner;
+  clubTitle.hidden = internalMode;
   if (titleImage) {
-    titleImage.hidden = !useFullBanner;
-    if (useFullBanner) titleImage.src = "svbb-interne-competitie-title.png";
+    titleImage.hidden = !internalMode;
+    if (internalMode) titleImage.src = "svbb-interne-competitie-title.png";
   }
   $("#beamerSummary").innerHTML = `
     <span>Laatste update ${formatSyncTime(updatedAt)}</span>
   `;
-  const internalMode = isInternalCompetitionClub();
   $("#beamerPdfButton").hidden = beamerMode !== "rounds";
   overlay.classList.toggle("is-internal-competition", internalMode);
   table.classList.toggle("is-internal-competition", internalMode);
