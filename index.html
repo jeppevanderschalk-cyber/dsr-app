@@ -5425,6 +5425,7 @@ dialog .primary-action::after {
               <button class="text-button" type="button" data-go="ranking">Bekijk alles &rarr;</button>
             </div>
             <div class="list" id="homeRanking"></div>
+            <section class="christmas-rules" id="santaLiveControls" aria-label="Live-scherm interne competitie" hidden></section>
           </section>
         </section>
 
@@ -6226,9 +6227,9 @@ import {
 } from "./shootout-domain.mjs";
 import { computeStageContribution } from "./internal-competition-domain.mjs";
 import { CHRISTMAS_COMPETITION_ID, normalizeChristmasRules } from "./christmas-course.mjs";
-import { createSantaEntry as createChristmasEntry } from "./santa-entry.mjs?v=167";
-import { SANTA_COMPETITION_ID, SANTA_STAGES, SANTA_OPTIC_PERCENT, getSantaClassification, getSantaQueue, prepareSantaShort, checkSantaHandoff } from "./santa-course.mjs?v=167";
-import { getSantaDisplayRanking, getLatestSantaScore, getSantaIpadData } from "./santa-display.mjs?v=167";
+import { createSantaEntry as createChristmasEntry } from "./santa-entry.mjs?v=168";
+import { SANTA_COMPETITION_ID, SANTA_STAGES, SANTA_OPTIC_PERCENT, getSantaClassification, getSantaQueue, prepareSantaShort, checkSantaHandoff } from "./santa-course.mjs?v=168";
+import { getSantaDisplayRanking, getLatestSantaScore, getSantaIpadData } from "./santa-display.mjs?v=168";
 
 import { isScoreStateConfirmed } from "./sync-domain.mjs?v=165";
 
@@ -6652,7 +6653,6 @@ let shootOutDuelDraft = { matchId: "", scoreA: "", scoreB: "", fasterShooterId: 
 // scoreformulier leegmaakt voor de volgende schutter (en niet wanneer een
 // trainer 'm gewoon handmatig even opent om de stand te checken).
 let ipadViewAutoOpenedAfterSave = false;
-let ipadSantaScoreId = "";
 let activeSyncPush = null;
 let sharedSantaQueue = new Map();
 
@@ -6670,6 +6670,8 @@ let currentRole = "";
 let sessionTrainerPassword = ""; // alleen in memory, nooit opgeslagen
 let shotTimer = createShotTimerState();
 let beamerPaging = { index: 0, timer: 0 };
+let beamerSantaCompletion = "";
+const SANTA_LIVE_VIEW_KEY = "dsr-internal-live-view-v1";
 let beamerMode = "ranking"; // "ranking" | "rounds" | "shootout"
 const BEAMER_PAGE_INTERVAL_MS = 9000;
 let signaturePad = {
@@ -9142,6 +9144,12 @@ function renderSelects() {
 }
 
 function renderHome() {
+  const liveControls = $("#santaLiveControls");
+  liveControls.hidden = !isInternalCompetitionClub();
+  if (!liveControls.hidden) {
+    const latest = getSantaIpadData(state);
+    liveControls.innerHTML = `<strong>Live-scherm op dit apparaat · v168</strong><p>Kies eenmaal de weergave. Nieuwe afgeronde rondes verschijnen automatisch.</p><div class="christmas-form-actions"><button class="mini-action" type="button" data-santa-live-view="ipad">iPad automatisch volgen</button><button class="mini-action" type="button" data-santa-live-view="beamer">Beamer automatisch volgen</button></div><p data-santa-sync-status>${escapeHtml(syncStatus)}</p><p>${latest ? `Laatste afronding: ${escapeHtml(latest.shooter.name)} · wedstrijdscore ${formatNumber(latest.entry.result, 2)} · 7/7 stages` : "Nog geen afgeronde ronde op dit apparaat ontvangen."}</p>`;
+  }
   $("#homeParticipants").textContent = state.shooters.filter((shooter) => shooter.active).length;
   $("#homeScores").textContent = state.scores.length;
   const topItems = isApsCompetitionClub()
@@ -10426,7 +10434,7 @@ function latestInternalScoreForStage(stageId) {
 // schutter en slaat op; dat wordt pas zichtbaar zodra de lange baan is
 // opgeslagen, zodat elke schutter zijn totaal na alle stages te zien krijgt.
 function getIpadResultShooterId() {
-  if (isSantaCompetitionView()) return getLatestSantaScore(state, ipadSantaScoreId)?.shooterId || "";
+  if (isSantaCompetitionView()) return getLatestSantaScore(state)?.shooterId || "";
   if (isApsCompetitionClub()) return getApsIpadResultShooterId();
   return latestInternalScoreForStage("stage-long")?.shooterId || "";
 }
@@ -10671,8 +10679,8 @@ function renderIpadResultView() {
   }
 
   if (isSantaCompetitionView()) {
-    const santaData = getSantaIpadData(state, ipadSantaScoreId);
-    if (kicker) kicker.textContent = "Santa Run · 7 stages · live";
+    const santaData = getSantaIpadData(state);
+    if (kicker) kicker.textContent = "Santa Run · 7 stages · Live v168";
     body.innerHTML = santaData ? buildSantaIpadResultCards(santaData) : `<div class="empty">Wachten op een afgeronde Santa Run… Na opslag van alle 7 stages verschijnt hier automatisch het eindresultaat.</div>`;
     return;
   }
@@ -10686,8 +10694,15 @@ function renderIpadResultView() {
   body.innerHTML = buildIpadResultCards(data);
 }
 
-function openIpadResultView(scoreId = "") {
-  if (isSantaCompetitionView()) ipadSantaScoreId = typeof scoreId === "string" ? scoreId : "";
+function restoreSantaLiveView() {
+  if (!isSantaCompetitionView()) return;
+  const view = localStorage.getItem(SANTA_LIVE_VIEW_KEY);
+  if (view === "ipad") openIpadResultView();
+  if (view === "beamer") openBeamerBoard("ranking");
+}
+
+function openIpadResultView() {
+
   if (!isCompetitionModeClub()) {
     showToast("iPad view is alleen voor de competitie");
     return;
@@ -10702,6 +10717,12 @@ function openIpadResultView(scoreId = "") {
   const overlay = $("#ipadResultOverlay");
   if (!overlay) return;
   overlay.hidden = false;
+  if (isSantaCompetitionView()) {
+    localStorage.setItem(SANTA_LIVE_VIEW_KEY, "ipad");
+    $("#beamerOverlay").hidden = true;
+    stopBeamerAutoPaging();
+    pullRemoteState({ silent: true });
+  }
   renderIpadResultView();
 }
 
@@ -10709,7 +10730,7 @@ function closeIpadResultView() {
   const overlay = $("#ipadResultOverlay");
   if (overlay) overlay.hidden = true;
   if (isSantaCompetitionView()) {
-    ipadSantaScoreId = "";
+    if (localStorage.getItem(SANTA_LIVE_VIEW_KEY) === "ipad") localStorage.setItem(SANTA_LIVE_VIEW_KEY, "off");
     ipadViewAutoOpenedAfterSave = false;
     return;
   }
@@ -11235,6 +11256,9 @@ function renderBeamerBoard() {
   const overlay = $("#beamerOverlay");
   if (!overlay || overlay.hidden) return;
 
+  const santaLatest = isSantaCompetitionView() ? getSantaIpadData(state) : null;
+  const completion = santaLatest ? `${santaLatest.score.id}:${santaLatest.score.updatedAt || santaLatest.score.createdAt}` : "";
+  const followShooter = completion && completion !== beamerSantaCompletion ? santaLatest.shooter.id : "";
   const rows = getBeamerRows();
   const groups = getBeamerLevelGroups(rows);
   const updatedAt = state.updatedAt || new Date().toISOString();
@@ -11262,6 +11286,7 @@ function renderBeamerBoard() {
   }
   $("#beamerSummary").innerHTML = `
     <span>Laatste update ${formatSyncTime(updatedAt)}</span>
+    ${santaLatest ? `<span data-santa-latest>Laatste afronding: ${escapeHtml(santaLatest.shooter.name)} · ${santaLatest.practice ? "Wedstrijdscore (oefenronde afgerond)" : "Eindscore"} ${formatNumber(santaLatest.entry.result, 2)} · 7/7 stages · Live v168</span>` : ""}
   `;
   $("#beamerPdfButton").hidden = beamerMode !== "rounds";
   overlay.classList.toggle("is-internal-competition", internalMode);
@@ -11357,6 +11382,10 @@ function renderBeamerBoard() {
 
   const buildAndApply = (rowsPerPage) => {
     const pages = buildBeamerPages(groups, rowsPerPage);
+    if (followShooter) {
+      const page = pages.findIndex((groups) => groups.some((group) => group.rows.some((row) => row.shooter.id === followShooter)));
+      if (page >= 0) beamerPaging.index = page;
+    }
     if (beamerPaging.index >= pages.length) beamerPaging.index = 0;
     if (beamerPaging.index < 0) beamerPaging.index = pages.length - 1;
     const activePage = pages[beamerPaging.index] || [];
@@ -11385,6 +11414,7 @@ function renderBeamerBoard() {
   };
 
   settleBeamerRowsPerPage(table, internalMode ? "ranking-internal" : "ranking", buildAndApply);
+  if (isSantaCompetitionView()) beamerSantaCompletion = completion;
 }
 
 // Geen requestFullscreen() meer: het overlay-scherm is via CSS
@@ -11395,6 +11425,12 @@ function renderBeamerBoard() {
 function openBeamerBoard(mode = "ranking") {
   const overlay = $("#beamerOverlay");
   beamerMode = mode;
+  if (isSantaCompetitionView() && mode === "ranking") {
+    localStorage.setItem(SANTA_LIVE_VIEW_KEY, "beamer");
+    $("#ipadResultOverlay").hidden = true;
+    beamerSantaCompletion = "";
+    pullRemoteState({ silent: true });
+  }
   overlay.hidden = false;
   beamerPaging.index = 0;
   renderBeamerBoard();
@@ -11402,6 +11438,7 @@ function openBeamerBoard(mode = "ranking") {
 }
 
 function closeBeamerBoard() {
+  if (isSantaCompetitionView() && localStorage.getItem(SANTA_LIVE_VIEW_KEY) === "beamer") localStorage.setItem(SANTA_LIVE_VIEW_KEY, "off");
   const overlay = $("#beamerOverlay");
   overlay.hidden = true;
   stopBeamerAutoPaging();
@@ -13098,6 +13135,13 @@ function confirmShootOutMatch() {
 }
 
 document.addEventListener("click", (event) => {
+  const liveViewButton = event.target.closest("[data-santa-live-view]");
+  if (liveViewButton && isInternalCompetitionClub()) {
+    scoreEntryMode = "christmas";
+    if (liveViewButton.dataset.santaLiveView === "ipad") openIpadResultView();
+    else openBeamerBoard("ranking");
+    return;
+  }
   const modeButton = event.target.closest("[data-score-mode]");
   if (modeButton) {
     scoreEntryMode = modeButton.dataset.scoreMode;
@@ -13911,6 +13955,15 @@ $("#dashboardShooterFilter").addEventListener("change", renderDashboard);
 
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
+  let refreshingSantaDisplay = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (refreshingSantaDisplay || !isInternalCompetitionClub() || currentRole !== "shooter" ||
+        ($("#ipadResultOverlay")?.hidden !== false && $("#beamerOverlay")?.hidden !== false)) return;
+    const view = localStorage.getItem(SANTA_LIVE_VIEW_KEY);
+    if (view !== "ipad" && view !== "beamer") return;
+    refreshingSantaDisplay = true;
+    location.reload();
+  });
 }
 
 async function sha256Hex(text) {
@@ -13950,6 +14003,12 @@ function storeAuth(role, clubId, trainerPassword = "") {
 }
 
 function startApp(role, clubCode = DEFAULT_CLUB_CODE) {
+  if (isInternalCompetitionClub()) {
+    $("#ipadResultOverlay").hidden = true;
+    $("#beamerOverlay").hidden = true;
+    stopBeamerAutoPaging();
+  }
+  beamerSantaCompletion = "";
   currentRole = role;
   currentClubId = normalizeClubCode(clubCode);
   if (currentRole === "trainer" && !sessionTrainerPassword) {
@@ -13960,7 +14019,7 @@ function startApp(role, clubCode = DEFAULT_CLUB_CODE) {
   state = loadState();
   // Het actuele parcours opent direct, uitsluitend bij Interne competitie.
   scoreEntryMode = isInternalCompetitionClub() ? "christmas" : "regular";
-  ipadSantaScoreId = "";
+
   sharedSantaQueue.clear();
   christmasEntry?.reset("");
   scoreDraft = createEmptyDraft();
@@ -13969,6 +14028,7 @@ function startApp(role, clubCode = DEFAULT_CLUB_CODE) {
   $("#loginGate").setAttribute("hidden", "");
   $("#appShell").removeAttribute("hidden");
   render();
+  restoreSantaLiveView();
   pullRemoteState();
   startLiveSync();
 }
@@ -14090,7 +14150,7 @@ function persistSantaChange(change, message, scoreId) {
     if (isInternalCompetitionClub() && isTrainer() && documentId === getRemoteDocumentId()) {
       if (confirmed && scoreId && isSantaCompetitionView()) {
         ipadViewAutoOpenedAfterSave = true;
-        openIpadResultView(scoreId);
+        openIpadResultView();
       }
       showToast(confirmed ? message + " · gesynchroniseerd" : "Alleen lokaal opgeslagen. Controleer de verbinding.");
     }

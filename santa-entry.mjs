@@ -1,4 +1,4 @@
-import { SANTA_STAGES, SANTA_TREE, calculateSantaStage, SANTA_RULES, SANTA_OPTIC_PERCENT, SANTA_COMPETITION_ID, createSantaDraft, calculateSantaScore, getSantaRanking, getSantaClassification, getSantaQueue } from "./santa-course.mjs?v=167";
+import { SANTA_STAGES, SANTA_TREE, calculateSantaStage, SANTA_RULES, SANTA_OPTIC_PERCENT, SANTA_COMPETITION_ID, createSantaDraft, calculateSantaScore, getSantaRanking, getSantaClassification, getSantaQueue } from "./santa-course.mjs?v=168";
 import { CHRISTMAS_COMPETITION_ID } from "./christmas-course.mjs";
 const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 const number = (value, digits = 0) => Number(value || 0).toLocaleString("nl-NL", { minimumFractionDigits: digits, maximumFractionDigits: digits });

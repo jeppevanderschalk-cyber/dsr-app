@@ -1,4 +1,4 @@
-const CACHE_NAME = "dsr-score-cache-v167";
+const CACHE_NAME = "dsr-score-cache-v168";
 const ASSETS = [
   "./",
   "index.html",
@@ -8,9 +8,9 @@ const ASSETS = [
   "sync-domain.mjs?v=165",
   "christmas-course.mjs",
   "christmas-entry.mjs",
-  "santa-course.mjs?v=167",
-  "santa-entry.mjs?v=167",
-  "santa-display.mjs?v=167",
+  "santa-course.mjs?v=168",
+  "santa-entry.mjs?v=168",
+  "santa-display.mjs?v=168",
   "santa-run-2026-parcours.pdf",
   "christmas-entry.css?v=165",
   "christmas-editie-parcours.pdf",
@@ -34,7 +34,7 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => Promise.allSettled(ASSETS.map((asset) => {
       // Laad de invoer en puntentelling samen opnieuw bij een nieuwe appversie.
-      const refresh = asset === "santa-entry.mjs?v=167" || asset === "santa-course.mjs?v=167";
+      const refresh = asset === "santa-entry.mjs?v=168" || asset === "santa-course.mjs?v=168";
       return cache.add(refresh ? new Request(asset, { cache: "reload" }) : asset);
     }))),
   );
