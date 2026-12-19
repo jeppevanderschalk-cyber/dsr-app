@@ -1,4 +1,4 @@
-import { SANTA_STAGES, SANTA_TREE, calculateSantaStage, SANTA_RULES, SANTA_COMPETITION_ID, createSantaDraft, calculateSantaScore, getSantaRanking, getSantaClassification } from "./santa-course.mjs";
+import { SANTA_STAGES, SANTA_TREE, calculateSantaStage, SANTA_RULES, SANTA_COMPETITION_ID, createSantaDraft, calculateSantaScore, getSantaRanking, getSantaClassification, getSantaQueue } from "./santa-course.mjs?v=165";
 import { CHRISTMAS_COMPETITION_ID } from "./christmas-course.mjs";
 const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 const number = (value, digits = 0) => Number(value || 0).toLocaleString("nl-NL", { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -27,11 +27,19 @@ const rankingMarkup = (groups) => groups.length ? groups.map((group) => `<h4>${e
 
 export function createSantaEntry(host, actions) {
   let draft = createSantaDraft();
+  const laneKey = "santa-run-lane";
+  let lane = sessionStorage.getItem(laneKey) || "short";
+  if (!["short", "long", "full"].includes(lane)) lane = "short";
+  let shortEdit = null;
+  let shortShooter = "";
+  let shortHits = "";
+  const firstStage = SANTA_STAGES[0];
+  const shortPoints = (hits) => hits * firstStage.value;
   let signed = false, drawing = false, saving = false, visible = false;
   const $ = (selector) => host.querySelector(selector);
   host.innerHTML = `
     <div class="christmas-heading"><img src="svbb-competition-christmas-logo-v2.png" alt="SVBB Santa Run" width="100" height="82" /><div><span class="christmas-kicker">Interne competitie · 7 stages</span><h3>Santa Run</h3><p>Stage 1 rustig. Daarna de cadeaus op tijd bezorgen.</p></div></div>
-    <p class="internal-help">Eén invoerkaart per ronde. Alleen de eerste ronde telt; volgende rondes zijn oefenrondes. De app legt bij het opslaan de klasse, discipline en viziering uit het schuttersprofiel vast.</p>
+    <p class="internal-help">Alleen de eerste volledige ronde telt. De schutter tekent na stage 7 voor beide banen.</p>
     <a class="mini-action christmas-parcours-link" href="santa-run-2026-parcours.pdf" target="_blank" rel="noopener">Bekijk het parcours (PDF)</a>
     <details class="christmas-rules"><summary>Puntentelling en klassementen · adviesregeling</summary>
       <p><strong>Stage 1: maximaal 100 punten, zonder tijd.</strong> Deze punten worden nooit door een tijd gedeeld.</p>
@@ -42,7 +50,35 @@ export function createSantaEntry(host, actions) {
       <p><strong>Voorgestelde uitwerking:</strong> stage 1: 50 per bal; stage 2 en 5: 10 per doel; stage 3: 20 per geldige treffer, maximaal 5; stage 4: 5 schoten, 20 per treffer op de kerstboom, −25 per geraakte kerstbal, minimaal 0; stage 6: 20 per kaars plus 50 voor de cadeaus; stage 7: 10 per duif, maximaal 5. Bij stage 3 telt een feestdag alleen eenmaal; de briefing bepaalt de vijf geldige doelen. Geen extra misserstraf: een gemist doel levert 0 op.</p>
       <p>Deze uitwerking voor stage 3 en de kaarsen moet vóór de wedstrijd in de briefing vaststaan. De regeling geldt voor alle nieuwe Santa Run-scores en is niet tijdens de wedstrijd aanpasbaar. Een klassement met één deelnemer krijgt de volle dynamische bijdrage bij een positieve hitfactor. Scores blijven voorlopig zolang deelnemers nog moeten schieten. Exact gelijke eindscores delen een plaats. DQ en einde wedstrijd: 0 punten; DQ krijgt geen plaats.</p>
     </details>
-    <form class="score-form christmas-form" data-christmas-form>
+    <div data-santa-trainer hidden>
+      <div class="score-mode-tabs santa-lanes" role="group" aria-label="Kies je baan">
+        <button type="button" data-lane="short">Korte baan<small>Stage 1</small></button>
+        <button type="button" data-lane="long">Lange baan<small>Stages 2–7</small></button>
+        <button type="button" data-lane="full">Hele ronde<small>Stages 1–7</small></button>
+      </div>
+      <form class="score-form santa-short long-stage-card" data-santa-short hidden>
+        <label><span>Schutter op de korte baan</span><select data-short-shooter required></select></label>
+        <p data-short-info class="internal-help"></p>
+        <fieldset><legend>Stage 1 · Geraakte kerstballen</legend>
+          <div class="santa-hit-options">${[0, 1, 2].map((hits) => `<button type="button" data-short-hits="${hits}" aria-pressed="false">${hits}<small>${shortPoints(hits)} pt</small></button>`).join("")}</div>
+        </fieldset>
+        <p class="duplicate-score-warning-pink" data-short-practice hidden>De eerste ronde is al opgeslagen. Dit wordt een oefenronde.</p>
+        <div class="christmas-form-actions"><button type="button" class="mini-action" data-short-cancel hidden>Annuleren</button><button type="submit" class="primary-action" data-save-short disabled>Stage 1 opslaan</button></div>
+      </form>
+      <section data-santa-waiting class="santa-waiting" hidden>
+        <div class="santa-queue-header"><h4>Wachtrij lange baan <span data-wait-count></span></h4>
+          <button type="button" class="mini-action" data-refresh-queue>Vernieuwen</button>
+        </div>
+        <p class="internal-help" data-queue-help></p>
+        <div data-queue-list></div>
+      </section>
+      <section class="long-stage-card santa-selected" data-santa-selected hidden>
+        <div><small>Op de lange baan</small><strong data-selected-name></strong><span data-selected-score></span></div>
+        <button class="mini-action" type="button" data-back-queue>Andere schutter</button>
+      </section>
+      <p class="internal-help" role="status" data-queue-notice hidden></p>
+    </div>
+    <form class="score-form christmas-form" data-christmas-form hidden>
       <label><span>Schutter</span><select data-christmas-shooter required></select></label>
       <p class="internal-help" data-santa-classification></p><p class="duplicate-score-warning-pink" data-christmas-duplicate hidden></p>
       <div class="christmas-stages">${SANTA_STAGES.map((stage, index) => `<section class="long-stage-card christmas-stage${stage.penalty ? " christmas-stage-penalty" : ""}"><div class="christmas-stage-heading"><span class="christmas-stage-number">${index + 1}</span><div><h4>${escape(stage.label)}</h4><p>${escape(stage.description)}</p><small>${index === 0 ? "Zonder tijd · " : "Binnen de gezamenlijke looptijd · "}max. ${stage.maximum} pt</small></div><strong data-santa-total="${stage.id}">—</strong></div>
@@ -92,7 +128,10 @@ export function createSantaEntry(host, actions) {
     context.strokeStyle = "#f5c518";
   }
 
-  function reset(shooterId = draft.shooterId) {
+  function reset(shooterId = "") {
+    shortEdit = null;
+    shortShooter = "";
+    shortHits = "";
     draft = createSantaDraft(shooterId);
     clearSignature(); refreshDraft(); updateTotals();
   }
@@ -131,7 +170,8 @@ export function createSantaEntry(host, actions) {
     const shooter = state.shooters.find((person) => person.id === draft.shooterId);
     const existing = state.scores.find((score) => score.id === draft.editScoreId);
     $("[data-santa-old-ladder]").hidden = !existing || Object.hasOwn(existing.santaInput.hits, "tree");
-    const c = existing?.santaClassification || getSantaClassification(shooter);
+    const waiting = state.santaQueue?.find((row) => row.id === draft.queueId);
+    const c = existing?.santaClassification || waiting?.classification || getSantaClassification(shooter);
     $("[data-santa-classification]").textContent = shooter ? `${c.discipline} · Klasse ${c.competitionClass} · ${sightLabel(c)}` : "";
     $("[data-santa-sight]").textContent = shooter && !blocked ? sightLabel(c) : "";
     const rounds = state.scores.filter((score) => score.competitionId === SANTA_COMPETITION_ID && score.shooterId === draft.shooterId);
@@ -159,22 +199,145 @@ export function createSantaEntry(host, actions) {
     $("[data-santa-legacy]").hidden = !legacy.length;
     $("[data-santa-legacy-results]").innerHTML = legacy.map((score) => `<p>${escape(state.shooters.find((s) => s.id === score.shooterId)?.name || "Verwijderde schutter")} · ${number(score.net)} netto punten · ${number(score.time, 2)} sec · ${escape(score.status || "normal")}</p>`).join("");
   }
+  function notice(message = "") {
+    $("[data-queue-notice]").textContent = message;
+    $("[data-queue-notice]").hidden = !message;
+  }
+  function scrollToLane() {
+    $("[data-santa-trainer]").scrollIntoView({ block: "start" });
+  }
+  function canDiscard() {
+    const dirty = shortHits !== "" || signed || draft.time || draft.notes || draft.giftsPlaced || draft.status !== "normal" ||
+      Object.entries(draft.hits).some(([id, value]) => value !== "" && !(draft.queueId && id === "baubles"));
+    return !dirty || window.confirm("Niet-opgeslagen invoer wissen? Opgeslagen scores blijven behouden.");
+  }
+  function chooseLane(next) {
+    lane = next;
+    sessionStorage.setItem(laneKey, lane);
+    notice();
+    reset();
+    render(true);
+  }
+  function refreshQueueStatus() {
+    if (!visible || !actions.canEdit()) return;
+    const queue = actions.getState().santaQueue;
+    for (const label of host.querySelectorAll("[data-shared]")) {
+      const row = queue.find((item) => item.id === label.dataset.shared);
+      label.hidden = !row || actions.isShared(row);
+    }
+  }
+  function renderShort(state, available) {
+    const select = $("[data-short-shooter]");
+    const options = '<option value="">Kies een schutter</option>' + available.map((s) => `<option value="${escape(s.id)}">${escape(s.name)}</option>`).join("");
+    if (select.innerHTML !== options) select.innerHTML = options;
+    select.value = shortShooter;
+    select.disabled = Boolean(shortEdit);
+    const shooter = state.shooters.find((s) => s.id === shortShooter);
+    const c = shortEdit?.classification || getSantaClassification(shooter);
+    $("[data-short-info]").textContent = shooter ? `${c.discipline} · Klasse ${c.competitionClass} · ${sightLabel(c)}` : "Na het opslaan verschijnt de schutter op de lange baan.";
+    $("[data-short-practice]").hidden = !state.scores.some((score) => score.competitionId === SANTA_COMPETITION_ID && score.shooterId === shortShooter);
+    for (const button of host.querySelectorAll("[data-short-hits]")) {
+      button.disabled = !shooter;
+      button.setAttribute("aria-pressed", String(shortHits === button.dataset.shortHits));
+    }
+    $("[data-short-cancel]").hidden = !shortEdit;
+    $("[data-save-short]").disabled = !shooter || shortHits === "";
+    $("[data-save-short]").textContent = shortEdit ? "Stage 1 bijwerken" : "Stage 1 opslaan";
+  }
+  function renderQueue(state, queue) {
+    $("[data-wait-count]").textContent = `(${queue.length})`;
+    $("[data-queue-help]").textContent = !queue.length ? "Er wacht nog niemand. De lijst wordt automatisch vernieuwd." :
+      lane === "long" ? "Kies wie aan de beurt is. De langst wachtende staat bovenaan." : "Stage 1 is opgeslagen. De schutter blijft hier staan tot de ronde is afgerond.";
+    const names = new Map(state.shooters.map((s) => [s.id, s.name]));
+    const practice = new Set(state.scores.filter((s) => s.competitionId === SANTA_COMPETITION_ID).map((s) => s.shooterId));
+    const html = queue.map((row) => {
+      const id = escape(row.id);
+      const name = escape(names.get(row.shooterId));
+      const time = new Date(row.createdAt).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
+      return `<div class="santa-row"><div><strong>${name}</strong>
+        <small>${time} · Stage 1 · ${shortPoints(row.hits)} pt${practice.has(row.shooterId) ? " · Oefenronde" : ""}</small>
+        <small data-shared="${id}" hidden>Alleen lokaal · wacht op bevestiging</small></div>
+        ${lane === "long" ? `<button class="primary-action" type="button" data-start-long="${id}" aria-label="Kies ${name}">Kies</button>` :
+          `<div class="santa-row-actions"><button type="button" class="mini-action" data-edit-short="${id}" aria-label="Wijzig stage 1 van ${name}">Wijzig</button>
+          <button type="button" class="mini-action" data-remove-short="${id}" aria-label="Verwijder ${name} uit de wachtrij">Verwijder</button></div>`}
+        </div>`;
+    }).join("");
+    const list = $("[data-queue-list]");
+    if (list.innerHTML !== html) list.innerHTML = html;
+    refreshQueueStatus();
+  }
   function render(show) {
     visible = show && actions.isInternal(); host.hidden = !visible;
     if (!visible) return;
     const state = actions.getState(), canEdit = actions.canEdit();
-    $("[data-christmas-form]").hidden = !canEdit;
-    const shooters = state.shooters.filter((s) => s.active || s.id === draft.shooterId);
-    const options = `<option value="">Kies een schutter</option>` + shooters.map((s) => `<option value="${escape(s.id)}">${escape(s.name)}</option>`).join("");
+    $("[data-santa-trainer]").hidden = !canEdit;
+    renderResults(state, canEdit);
+    const form = $("[data-christmas-form]");
+    if (!canEdit) { form.hidden = true; return; }
+    const queue = getSantaQueue(state.santaQueue);
+    const waiting = queue.find((item) => item.id === draft.queueId);
+    if (draft.queueId && !waiting && !saving) {
+      reset();
+      notice("Deze ronde is op een ander apparaat afgerond of verwijderd.");
+    } else if (waiting && (draft.queueVersion !== waiting.updatedAt || draft.hits.baubles !== String(waiting.hits))) {
+      draft.hits.baubles = String(waiting.hits);
+      draft.queueVersion = waiting.updatedAt;
+      clearSignature(); refreshDraft();
+      notice("Stage 1 is bijgewerkt. Controleer het totaal en laat de schutter opnieuw tekenen.");
+      actions.toast("Stage 1 is bijgewerkt");
+    }
+    if (shortEdit && !queue.some((row) => row.id === shortEdit.id && row.updatedAt === shortEdit.updatedAt)) {
+      reset(); notice("De wachtrij is gewijzigd. Controleer de schutter opnieuw.");
+    }
+    const pending = new Set(queue.map((row) => row.shooterId));
+    const available = state.shooters.filter((s) => (s.active && !pending.has(s.id)) || s.id === shortEdit?.shooterId);
+    if (shortShooter && !available.some((s) => s.id === shortShooter)) reset();
+    const shooters = state.shooters.filter((s) => (s.active && !pending.has(s.id)) || s.id === draft.shooterId);
+    if (draft.shooterId && !shooters.some((s) => s.id === draft.shooterId)) reset();
+    for (const button of host.querySelectorAll("[data-lane]")) {
+      const active = lane === button.dataset.lane;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
+    }
+    $("[data-santa-short]").hidden = lane !== "short";
+    if (lane === "short") renderShort(state, available);
+    $("[data-santa-waiting]").hidden = lane === "full" || Boolean(waiting);
+    if (lane !== "full" && !waiting) renderQueue(state, queue);
+    $("[data-santa-selected]").hidden = !waiting;
+    if (waiting) {
+      $("[data-selected-name]").textContent = shooters.find((s) => s.id === waiting.shooterId)?.name || "";
+      $("[data-selected-score]").textContent = `Stage 1 · ${waiting.hits}/2 geraakt · ${shortPoints(waiting.hits)} pt`;
+    }
+    form.hidden = lane !== "full" && !waiting;
+    if (form.hidden) return;
     const select = $("[data-christmas-shooter]");
+    const options = '<option value="">Kies een schutter</option>' + shooters.map((s) => `<option value="${escape(s.id)}">${escape(s.name)}</option>`).join("");
     if (select.innerHTML !== options) select.innerHTML = options;
-    if (draft.shooterId && !shooters.some((s) => s.id === draft.shooterId)) reset("");
-    select.value = draft.shooterId; $("[data-christmas-save]").disabled = saving;
-    updateTotals(); renderResults(state, canEdit); requestAnimationFrame(resizeSignature);
+    select.value = draft.shooterId;
+    select.closest("label").hidden = Boolean(waiting);
+    select.disabled = Boolean(waiting || draft.editScoreId);
+    const first = $("#santa-baubles").closest(".christmas-stage");
+    first.hidden = Boolean(waiting);
+    for (const control of first.querySelectorAll("button,input")) control.disabled = Boolean(waiting);
+    $("[data-christmas-save]").disabled = saving;
+    $("[data-christmas-save]").textContent = draft.editScoreId ? "Santa Run bijwerken" : waiting ? "Ronde afronden" : "Santa Run opslaan";
+    updateTotals(); requestAnimationFrame(resizeSignature);
   }
+  $("[data-santa-short]").addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (lane !== "short" || !actions.isInternal() || !actions.canEdit() || !shortShooter || shortHits === "") return;
+    if (!shortEdit && !$("[data-short-practice]").hidden && !window.confirm("Een oefenronde starten voor deze schutter?")) return;
+    try {
+      actions.saveShort({ shooterId: shortShooter, hits: shortHits, editId: shortEdit?.id, version: shortEdit?.updatedAt });
+      reset(); notice(); render(true);
+    } catch (error) { actions.toast(error.message); }
+  });
   host.addEventListener("input", (event) => {
     if (!actions.isInternal() || !actions.canEdit() || saving) return;
     const input = event.target;
+    if (input.matches("[data-short-shooter]")) {
+      shortShooter = input.value; shortHits = ""; notice(); render(true); return;
+    }
     if (input.matches("[data-santa-hits]")) draft.hits[input.dataset.santaHits] = input.value;
     else if (input.matches("[data-santa-choice]")) draft[input.dataset.santaChoice] = input.value;
     else if (input.matches("[data-christmas-time]")) draft.time = input.value;
@@ -186,6 +349,45 @@ export function createSantaEntry(host, actions) {
   });
   host.addEventListener("click", (event) => {
     if (!actions.isInternal() || !actions.canEdit() || saving) return;
+    const button = event.target.closest("button");
+    if (!button) return;
+    const data = button.dataset;
+    if (data.lane) {
+      if (lane !== data.lane && canDiscard()) chooseLane(data.lane);
+      return;
+    }
+    if (data.shortHits !== undefined) {
+      shortHits = data.shortHits; render(true); return;
+    }
+    if (button.matches("[data-short-cancel]")) { reset(); notice(); render(true); return; }
+    if (button.matches("[data-refresh-queue]")) {
+      button.disabled = true;
+      actions.refresh().finally(() => { button.disabled = false; });
+      return;
+    }
+    if (button.matches("[data-back-queue]")) {
+      if (canDiscard()) chooseLane("long");
+      return;
+    }
+    if (data.removeShort) {
+      try { actions.removeShort(data.removeShort); } catch (error) { actions.toast(error.message); }
+      return;
+    }
+    if (data.editShort || data.startLong) {
+      const row = actions.getState().santaQueue.find((row) => row.id === (data.editShort || data.startLong));
+      if (!row || !canDiscard()) return;
+      reset(); notice();
+      if (data.editShort) {
+        shortEdit = row; shortShooter = row.shooterId; shortHits = String(row.hits);
+      } else {
+        draft.shooterId = row.shooterId;
+        draft.queueId = row.id;
+        draft.queueVersion = row.updatedAt;
+        draft.hits.baubles = String(row.hits);
+        refreshDraft();
+      }
+      render(true); scrollToLane(); return;
+    }
     const step = event.target.closest("[data-santa-step]");
     if (step) {
       const id = step.dataset.santaStep;
@@ -194,11 +396,20 @@ export function createSantaEntry(host, actions) {
       input.value = draft.hits[id]; clearSignature(); updateTotals();
     }
     if (event.target.closest("[data-christmas-clear-signature]")) clearSignature();
-    if (event.target.closest("[data-christmas-reset]")) reset();
+    if (event.target.closest("[data-christmas-reset]")) {
+      if (draft.queueId) {
+        const { shooterId, queueId, queueVersion, hits } = draft;
+        draft = { ...createSantaDraft(shooterId), queueId, queueVersion };
+        draft.hits.baubles = hits.baubles;
+        clearSignature(); refreshDraft();
+      } else reset();
+      render(true); return;
+    }
     const edit = event.target.closest("[data-christmas-edit]");
     if (edit) {
       const record = actions.getState().scores.find((s) => s.id === edit.dataset.christmasEdit && s.competitionId === SANTA_COMPETITION_ID);
-      if (!record) return;
+      if (!record || !canDiscard()) return;
+      chooseLane("full");
       draft = { ...createSantaDraft(record.shooterId), ...structuredClone(record.santaInput), hits: { tree: "", ...record.santaInput.hits }, shooterId: record.shooterId, time: record.time, notes: record.notes || "", status: record.status || "normal", editScoreId: record.id };
       clearSignature(); refreshDraft(); render(true); $("[data-christmas-form]").scrollIntoView({ behavior: "smooth", block: "start" });
     }
@@ -208,16 +419,19 @@ export function createSantaEntry(host, actions) {
   $("[data-christmas-form]").addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!actions.isInternal() || !actions.canEdit() || saving) return;
+    if (lane === "short" || (lane === "long" && !draft.queueId)) return;
     if (!draft.shooterId || !actions.getState().shooters.some((s) => s.id === draft.shooterId)) { actions.toast("Kies een schutter"); return; }
     let calc;
     try { calc = calculateSantaScore(draft); } catch (error) { actions.toast(error.message); return; }
     if (!signed) { actions.toast("Laat de schutter eerst tekenen voor akkoord"); return; }
-    if (!draft.editScoreId && actions.getState().scores.some((s) => s.competitionId === SANTA_COMPETITION_ID && s.shooterId === draft.shooterId) && !window.confirm("Deze nieuwe ronde wordt een oefenronde. De eerste ronde blijft meetellen. Doorgaan?")) return;
+    if (!draft.queueId && !draft.editScoreId && actions.getState().scores.some((s) => s.competitionId === SANTA_COMPETITION_ID && s.shooterId === draft.shooterId) && !window.confirm("Deze nieuwe ronde wordt een oefenronde. De eerste ronde blijft meetellen. Doorgaan?")) return;
     const signature = document.createElement("canvas"); signature.width = Math.min(800, canvas.width); signature.height = Math.round(canvas.height * signature.width / canvas.width);
     const context = signature.getContext("2d"); context.fillStyle = "#0d0d0f"; context.fillRect(0, 0, signature.width, signature.height); context.drawImage(canvas, 0, 0, signature.width, signature.height);
     saving = true; $("[data-christmas-save]").disabled = true;
     try {
-      actions.save({ draft: structuredClone(draft), calc, rules: { ...SANTA_RULES }, signatureDataUrl: signature.toDataURL("image/jpeg", 0.82) }); reset(); render(true);
+      actions.save({ draft: structuredClone(draft), calc, rules: { ...SANTA_RULES }, signatureDataUrl: signature.toDataURL("image/jpeg", 0.82) });
+      reset(); notice(); render(true);
+      if (lane === "long") scrollToLane();
     } catch (error) { actions.toast(error.message || "Santa Run kon niet worden opgeslagen"); }
     finally { saving = false; $("[data-christmas-save]").disabled = false; }
   });
@@ -257,5 +471,5 @@ export function createSantaEntry(host, actions) {
     });
     target.innerHTML = `<h3>Santa Run · klassementen</h3><p class="muted">Eerste ronde per schutter · maximaal 600 punten · stage 1 zonder tijd · voorlopig tot iedereen heeft geschoten. De discipline- en klassefilters hierboven gelden ook hier.</p><p class="muted">${sightRules}</p>${rankingMarkup(groups)}`;
   }
-  return { render, reset, renderStandings, isSaving: () => saving };
+  return { render, reset, renderStandings, refreshQueueStatus, isSaving: () => saving };
 }

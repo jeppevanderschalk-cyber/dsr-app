@@ -60,3 +60,29 @@
   .christmas-stage-heading { flex-wrap: wrap; }
   .christmas-stage-heading > div { flex: 1 1 160px; }
 }
+
+/* De baankeuze blijft op dit apparaat, de wachtrij wordt gedeeld. */
+#christmasPanel .santa-lanes { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; }
+.santa-lanes button { padding: 10px 2px; font-size: clamp(.78rem, 3.5vw, 1rem); }
+.santa-lanes small, .santa-hit-options small { display: block; margin-top: 4px; font-size: .75rem; font-weight: 600; }
+.santa-short fieldset { padding: 0; margin: 0; border: 0; min-width: 0; }
+.santa-short legend { font-weight: 800; font-size: .9rem; margin-bottom: 10px; }
+.santa-short .internal-help, .santa-waiting .internal-help { margin: 0; }
+.santa-hit-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.santa-hit-options button { min-height: 70px; border-radius: 14px; background: #2b2c32; border: 1px solid var(--line); font-size: 1.4rem; font-weight: 900; color: var(--ink); }
+.santa-hit-options [aria-pressed="true"] { color: var(--accent-ink); background: var(--yellow); }
+.santa-short button:disabled { opacity: .5; }
+.santa-waiting { display: grid; gap: 10px; margin: 18px 0; }
+.santa-queue-header, .santa-row, .santa-selected { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.santa-queue-header h4 { margin: 0; }
+.santa-queue-header span, .santa-selected span, .santa-row [data-shared] { color: var(--yellow); }
+.santa-row { padding: 12px; background: #20231f; border-radius: 14px; margin-bottom: 8px; flex-wrap: wrap; }
+.santa-row strong, .santa-selected strong { display: block; overflow-wrap: anywhere; }
+.santa-row small, .santa-selected small { display: block; color: #c3c4c6; margin: 4px 0; }
+.santa-row-actions { display: flex; gap: 8px; }
+.santa-row button, .santa-selected button, .santa-queue-header button { min-height: 44px; }
+.santa-row .primary-action { width: auto; min-width: 76px; padding: 8px 14px; }
+.santa-selected { margin-bottom: 12px; }
+.santa-selected button { flex-shrink: 0; max-width: 40%; white-space: normal; }
+[data-santa-trainer] { scroll-margin-top: 12px; }
+#christmasPanel .santa-row .primary-action, #christmasPanel [data-save-short]:enabled { color: var(--accent-ink); }

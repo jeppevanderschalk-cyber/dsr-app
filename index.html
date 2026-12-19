@@ -16,7 +16,7 @@
     <link rel="icon" type="image/png" sizes="192x192" href="dsr-app-icon-v7-192.png" />
     <link rel="icon" type="image/png" sizes="512x512" href="dsr-app-icon-v7-512.png" />
     <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="stylesheet" href="christmas-entry.css" />
+    <link rel="stylesheet" href="christmas-entry.css?v=165" />
     <style>
 :root {
   color-scheme: dark;
@@ -6226,8 +6226,10 @@ import {
 } from "./shootout-domain.mjs";
 import { computeStageContribution } from "./internal-competition-domain.mjs";
 import { CHRISTMAS_COMPETITION_ID, normalizeChristmasRules } from "./christmas-course.mjs";
-import { createSantaEntry as createChristmasEntry } from "./santa-entry.mjs";
-import { SANTA_COMPETITION_ID, getSantaClassification } from "./santa-course.mjs";
+import { createSantaEntry as createChristmasEntry } from "./santa-entry.mjs?v=165";
+import { SANTA_COMPETITION_ID, getSantaClassification, getSantaQueue, prepareSantaShort, checkSantaHandoff } from "./santa-course.mjs?v=165";
+
+import { isScoreStateConfirmed } from "./sync-domain.mjs?v=165";
 
 const STORAGE_KEY = "dsr-score-app-v5";
 const AUTH_STORAGE_KEY = "dsr-app-auth-v3";
@@ -6300,6 +6302,7 @@ const defaultData = {
   bestScores: [],
   trainingResults: [],
   progressEntries: [],
+  santaQueue: [],
   shootOut: null,
   shootOutCorrupt: false,
   liveFocus: { shortShooterId: "", shortAt: "", longShooterId: "", longAt: "" },
@@ -6648,6 +6651,12 @@ let shootOutDuelDraft = { matchId: "", scoreA: "", scoreB: "", fasterShooterId: 
 // scoreformulier leegmaakt voor de volgende schutter (en niet wanneer een
 // trainer 'm gewoon handmatig even opent om de stand te checken).
 let ipadViewAutoOpenedAfterSave = false;
+let activeSyncPush = null;
+let sharedSantaQueue = new Map();
+
+function rememberSantaQueue(remote) {
+  sharedSantaQueue = new Map(remote.santaQueue.map((row) => [row.id, row.updatedAt]));
+}
 let lastButtonTouchAt = 0;
 let syncTimer = 0;
 let syncPollTimer = 0;
@@ -6831,7 +6840,7 @@ function mergeData(base, saved) {
         }))
         .filter((entry) => entry.shooterId)
     : [];
-  const hasLocalContent = shooters.length > 0 || scores.length > 0 || bestScores.length > 0 || trainingResults.length > 0 || progressEntries.length > 0;
+  const hasLocalContent = (internalClub && saved.santaQueue?.length > 0) || shooters.length > 0 || scores.length > 0 || bestScores.length > 0 || trainingResults.length > 0 || progressEntries.length > 0;
   const points = { ...base.points, ...saved.points };
   if (points.miss === -10) points.miss = -5;
   const penalties = (saved.penalties?.length ? saved.penalties : base.penalties)
@@ -6882,6 +6891,7 @@ function mergeData(base, saved) {
     changeLog,
     shooters,
     scores,
+    santaQueue: internalClub ? getSantaQueue(saved.santaQueue, Array.isArray(saved.deletedIds) ? saved.deletedIds : [], scores) : [],
     bestScores,
     trainingResults,
     progressEntries,
@@ -7025,7 +7035,7 @@ function getModeCopy(clubId = currentClubId) {
         resetButton: "Nieuwe competitie starten",
         resetEmpty: "Geen competitiescores om te wissen",
         resetConfirm:
-          "Nieuwe competitie starten? Per schutter wordt het competitiegemiddelde bewaard voor de ranglijst. De beste losse score blijft in de hi-score geschiedenis. Alle losse competitierondes worden gewist.",
+          "Nieuwe competitie starten? Per schutter wordt het competitiegemiddelde bewaard voor de ranglijst. De beste losse score blijft in de hi-score geschiedenis. Alle losse competitierondes en de Santa Run-wachtrij worden gewist.",
         resetDone: "Nieuwe competitie gestart",
         pdfTitle: "Competitierondes",
         pdfFilePrefix: "competitierondes",
@@ -7415,9 +7425,11 @@ function mergeSyncStates(localState, remoteState) {
   const newer = localNewer ? localState : remoteState;
   const deletedIds = mergeTombstones(localState.deletedIds, remoteState.deletedIds);
   const mergeColl = (key) => applyTombstones(mergeByIdNewer(localState[key], remoteState[key], localNewer), deletedIds);
+  const scores = mergeColl("scores");
   return {
     ...structuredClone(newer),
-    scores: mergeColl("scores"),
+    scores,
+    santaQueue: getSantaQueue(mergeColl("santaQueue"), deletedIds, scores),
     shooters: mergeColl("shooters"),
     bestScores: mergeColl("bestScores"),
     trainingResults: mergeColl("trainingResults"),
@@ -7454,6 +7466,7 @@ function syncStateFingerprint(candidate) {
     candidate.liveFocus?.shortShooterId || "",
     candidate.liveFocus?.longShooterId || "",
     syncCollectionFingerprint(candidate.scores),
+    syncCollectionFingerprint(candidate.santaQueue),
     syncCollectionFingerprint(candidate.shooters),
     syncCollectionFingerprint(candidate.bestScores),
     syncCollectionFingerprint(candidate.trainingResults),
@@ -7498,6 +7511,7 @@ async function pullRemoteState({ silent = false } = {}) {
     return;
   }
   if (isPullingRemoteState) return;
+  const documentId = getRemoteDocumentId();
 
   isPullingRemoteState = true;
   try {
@@ -7508,6 +7522,7 @@ async function pullRemoteState({ silent = false } = {}) {
     );
     if (!response.ok) throw new Error(`Sync ophalen mislukt (${response.status})`);
     const [remote] = await response.json();
+    if (getRemoteDocumentId() !== documentId || !currentRole) return;
 
     if (!remote?.data) {
       if (currentRole === "trainer") {
@@ -7521,9 +7536,11 @@ async function pullRemoteState({ silent = false } = {}) {
     }
 
     const remoteState = mergeData(defaultData, remote.data);
+    rememberSantaQueue(remoteState);
     const merged = mergeSyncStates(state, remoteState);
     const mergedFingerprint = syncStateFingerprint(merged);
     const localChanged = mergedFingerprint !== syncStateFingerprint(state);
+    if (!localChanged && isInternalCompetitionClub()) christmasEntry?.refreshQueueStatus();
     const remoteMissesLocal = mergedFingerprint !== syncStateFingerprint(remoteState);
 
     if (localChanged) {
@@ -7552,7 +7569,17 @@ async function pullRemoteState({ silent = false } = {}) {
   }
 }
 
-async function pushRemoteState({ force = false } = {}) {
+function pushRemoteState(options = {}) {
+  const documentId = getRemoteDocumentId();
+  const previousPush = activeSyncPush || Promise.resolve(true);
+  const queuedPush = previousPush.catch(() => false).then(() => documentId === getRemoteDocumentId() && performPushRemoteState(options));
+  activeSyncPush = queuedPush;
+  return queuedPush.finally(() => {
+    if (activeSyncPush === queuedPush) activeSyncPush = null;
+  });
+}
+
+async function performPushRemoteState({ force = false, expectedScoreIds = [], attempt = 1 } = {}) {
   if (!isSyncConfigured() || !state.updatedAt) return false;
   if (!force && state.updatedAt === lastSyncedAt) return true;
   if (currentRole !== "trainer") {
@@ -7565,6 +7592,7 @@ async function pushRemoteState({ force = false } = {}) {
   }
 
   try {
+    const documentId = getRemoteDocumentId();
     let payload = state;
     // Haal eerst de nieuwste server-versie op en voeg samen, zodat we de
     // score van een gelijktijdig werkende tweede trainer nooit overschrijven.
@@ -7573,22 +7601,23 @@ async function pushRemoteState({ force = false } = {}) {
         `${syncBaseUrl()}?id=eq.${encodeURIComponent(getRemoteDocumentId())}&select=data&limit=1`,
         { headers: syncHeaders() },
       );
-      if (currentResponse.ok) {
-        const [current] = await currentResponse.json();
-        if (current?.data) {
-          const remoteState = mergeData(defaultData, current.data);
-          const merged = mergeSyncStates(state, remoteState);
-          merged.updatedAt = new Date().toISOString();
-          isApplyingRemoteState = true;
-          state = merged;
-          saveState({ sync: false });
-          render();
-          isApplyingRemoteState = false;
-          payload = merged;
-        }
+      if (!currentResponse.ok) throw new Error("Kan gedeelde gegevens niet ophalen");
+      const [current] = await currentResponse.json();
+      if (documentId !== getRemoteDocumentId() || !isTrainer()) return false;
+      if (current?.data) {
+        const remoteState = mergeData(defaultData, current.data);
+        const merged = mergeSyncStates(state, remoteState);
+        merged.updatedAt = new Date().toISOString();
+        isApplyingRemoteState = true;
+        state = merged;
+        saveState({ sync: false });
+        render();
+        isApplyingRemoteState = false;
+        payload = merged;
       }
     } catch (mergeError) {
-      // Samenvoegen niet gelukt (bijv. offline): val terug op de lokale state.
+      // Bij een mislukte lezing mag een lokale kopie geen andere baan wissen.
+      if (isInternalCompetitionClub() || documentId !== getRemoteDocumentId()) throw mergeError;
       payload = state;
     }
 
@@ -7606,6 +7635,42 @@ async function pushRemoteState({ force = false } = {}) {
       },
     );
     if (!response.ok) throw new Error(`Sync opslaan mislukt (${response.status})`);
+
+    // Een POST kan tegelijk met die van een tweede trainer plaatsvinden. Lees
+    // daarom terug wat werkelijk in de cloud staat. Ontbreekt een lokale of
+    // zojuist opgeslagen score, voeg beide versies opnieuw samen en probeer
+    // nogmaals. Zo kan een "laatste schrijver" geen score stil overschrijven.
+    const confirmationResponse = await fetch(
+      `${syncBaseUrl()}?id=eq.${encodeURIComponent(getRemoteDocumentId())}&select=data&limit=1`,
+      { headers: syncHeaders() },
+    );
+    if (!confirmationResponse.ok) throw new Error(`Sync bevestigen mislukt (${confirmationResponse.status})`);
+    const [confirmation] = await confirmationResponse.json();
+    if (documentId !== getRemoteDocumentId() || !isTrainer()) return false;
+    const confirmedState = confirmation?.data ? mergeData(defaultData, confirmation.data) : null;
+    if (!confirmedState || !isScoreStateConfirmed(payload, confirmedState, expectedScoreIds)) {
+      if (confirmedState) {
+        const merged = mergeSyncStates(state, confirmedState);
+        merged.updatedAt = new Date().toISOString();
+        isApplyingRemoteState = true;
+        state = merged;
+        saveState({ sync: false });
+        render();
+        isApplyingRemoteState = false;
+      }
+      if (attempt < 3) {
+        return performPushRemoteState({ force: true, expectedScoreIds, attempt: attempt + 1 });
+      }
+      throw new Error("Cloud bevat na drie pogingen niet alle scores");
+    }
+
+    rememberSantaQueue(confirmedState);
+    const mergedConfirmed = mergeSyncStates(state, confirmedState);
+    isApplyingRemoteState = true;
+    state = mergedConfirmed;
+    saveState({ sync: false });
+    render();
+    isApplyingRemoteState = false;
     lastSyncedAt = payload.updatedAt;
     setSyncStatus(`Live sync actief. Laatst bijgewerkt: ${formatSyncTime(lastSyncedAt)}`);
     return true;
@@ -12695,7 +12760,7 @@ function updateStoredTrainingResults() {
 function resetTrainingScores() {
   if (!requireTrainer()) return;
   const copy = getModeCopy();
-  if (!state.scores.length && !state.progressEntries.length) {
+  if (!state.scores.length && !state.progressEntries.length && !state.santaQueue.length) {
     showToast(copy.resetEmpty);
     return;
   }
@@ -12707,9 +12772,12 @@ function resetTrainingScores() {
   updateStoredTrainingResults();
   recordDeletion(
     state.scores.map((score) => score.id),
+    state.santaQueue.map((item) => item.id),
     state.progressEntries.map((entry) => entry.id),
   );
   state.scores = [];
+  state.santaQueue = [];
+  if (isInternalCompetitionClub()) christmasEntry?.reset("");
   state.progressEntries = [];
   scoreDraft = createEmptyDraft();
   markDirty();
@@ -12725,6 +12793,7 @@ function resetInternalCompetitionScores() {
   }
 
   const hasScores =
+    state.santaQueue.length ||
     state.scores.length ||
     state.progressEntries.length ||
     (state.bestScores || []).length ||
@@ -12735,17 +12804,20 @@ function resetInternalCompetitionScores() {
   }
 
   const confirmed = window.confirm(
-    "Alle scores van Interne competitie resetten? Schutters blijven staan, maar scores, rondes, hi-scores en resultaten worden gewist.",
+    "Alle scores van Interne competitie resetten? Schutters blijven staan, maar de wachtrij, scores, rondes, hi-scores en resultaten worden gewist.",
   );
   if (!confirmed) return;
 
   recordDeletion(
     state.scores.map((score) => score.id),
+    state.santaQueue.map((item) => item.id),
     state.progressEntries.map((entry) => entry.id),
     state.bestScores.map((score) => score.id),
     state.trainingResults.map((result) => result.id),
   );
   state.scores = [];
+  state.santaQueue = [];
+  if (isInternalCompetitionClub()) christmasEntry?.reset("");
   state.progressEntries = [];
   state.bestScores = [];
   state.trainingResults = [];
@@ -13557,11 +13629,13 @@ document.addEventListener("click", (event) => {
 
   recordDeletion(
     shooter.id,
+    state.santaQueue.filter((item) => item.shooterId === shooter.id).map((item) => item.id),
     state.scores.filter((score) => score.shooterId === shooter.id).map((score) => score.id),
     state.bestScores.filter((score) => score.shooterId === shooter.id).map((score) => score.id),
     state.progressEntries.filter((entry) => entry.shooterId === shooter.id).map((entry) => entry.id),
   );
   state.shooters = state.shooters.filter((item) => item.id !== shooter.id);
+  state.santaQueue = state.santaQueue.filter((item) => item.shooterId !== shooter.id);
   state.scores = state.scores.filter((score) => score.shooterId !== shooter.id);
   state.bestScores = state.bestScores.filter((score) => score.shooterId !== shooter.id);
   state.progressEntries = state.progressEntries.filter((entry) => entry.shooterId !== shooter.id);
@@ -13833,6 +13907,7 @@ function startApp(role, clubCode = DEFAULT_CLUB_CODE) {
   state = loadState();
   // Het actuele parcours opent direct, uitsluitend bij Interne competitie.
   scoreEntryMode = isInternalCompetitionClub() ? "christmas" : "regular";
+  sharedSantaQueue.clear();
   christmasEntry?.reset("");
   scoreDraft = createEmptyDraft();
   lastSyncedAt = "";
@@ -13940,18 +14015,71 @@ $("#copyIbanButton").addEventListener("click", async () => {
   }
 });
 
+// Sla een overdracht en de bijbehorende wachtrij samen op. Bij een volle
+// lokale opslag mag de invoer niet verdwijnen of als opgeslagen worden getoond.
+function persistSantaChange(change, message, scoreId) {
+  const previous = state;
+  state = { ...previous, scores: [...previous.scores], santaQueue: [...previous.santaQueue] };
+  try {
+    change();
+    markDirty();
+    saveState({ sync: false });
+  } catch (error) {
+    state = previous;
+    throw error;
+  }
+  render();
+  showToast(message + " · synchroniseren…");
+  pushRemoteState({ force: true, expectedScoreIds: scoreId ? [scoreId] : [] }).then((confirmed) => {
+    if (isInternalCompetitionClub() && isTrainer()) {
+      showToast(confirmed ? message + " · gesynchroniseerd" : "Alleen lokaal opgeslagen. Controleer de verbinding.");
+    }
+  });
+}
+
+function closeSantaQueueItem(id) {
+  recordDeletion(id);
+  state.santaQueue = state.santaQueue.filter((item) => item.id !== id);
+}
+
 christmasEntry = createChristmasEntry($("#christmasPanel"), {
   getState: () => state,
   isInternal: isInternalCompetitionClub,
   canEdit: () => isTrainer() && isInternalCompetitionClub(),
   toast: showToast,
+  isShared: (row) => sharedSantaQueue.get(row.id) === row.updatedAt,
+  refresh: () => pullRemoteState(),
+  saveShort: (input) => {
+    if (!isInternalCompetitionClub() || !requireTrainer()) throw new Error("Alleen trainers kunnen stage 1 opslaan");
+    const row = prepareSantaShort(state, input, createId("santa-short"), new Date().toISOString());
+    const name = getShooter(row.shooterId).name;
+    persistSantaChange(() => {
+      state.santaQueue = state.santaQueue.filter((item) => item.id !== row.id);
+      state.santaQueue.push(row);
+      logChange({ action: input.editId ? "edit" : "create", shooter: name, context: "Santa Run · korte baan", changes: [row.hits + " van 2 kerstballen"] });
+    }, name + " · stage 1 opgeslagen");
+  },
+  removeShort: (id) => {
+    if (!isInternalCompetitionClub() || !requireTrainer()) return;
+    const row = state.santaQueue.find((item) => item.id === id);
+    if (!row) return;
+    const name = getShooter(row.shooterId)?.name;
+    if (!window.confirm(name + " uit de wachtrij verwijderen? De score van stage 1 wordt gewist.")) return;
+    persistSantaChange(() => {
+      closeSantaQueueItem(id);
+      logChange({ action: "delete", shooter: name, context: "Santa Run · korte baan", changes: ["Uit de wachtrij verwijderd"] });
+    }, name + " uit wachtrij verwijderd");
+  },
   save: ({ draft, calc, rules, signatureDataUrl }) => {
     if (!isInternalCompetitionClub() || !requireTrainer()) throw new Error("Alleen trainers van de interne competitie kunnen Santa Run-scores opslaan");
     const existing = draft.editScoreId ? state.scores.find((score) => score.id === draft.editScoreId && score.competitionId === SANTA_COMPETITION_ID) : null;
     if (draft.editScoreId && !existing) throw new Error("Deze Santa Run-score bestaat niet meer");
+    const waiting = checkSantaHandoff(state, draft);
     const now = new Date().toISOString();
     const savedScore = {
-      id: existing?.id || createId("christmas"),
+      id: existing?.id || (waiting ? "santa-" + waiting.id : createId("christmas")),
+      santaQueueId: existing?.santaQueueId || waiting?.id,
+      santaShortAt: existing?.santaShortAt || waiting?.createdAt,
       competitionId: SANTA_COMPETITION_ID,
       stageId: "santa-run-2026",
       maxPoints: 600,
@@ -13960,7 +14088,7 @@ christmasEntry = createChristmasEntry($("#christmasPanel"), {
       shooterId: draft.shooterId,
       discipline: "Interne competitie",
       santaInput: { hits: { ...draft.hits }, ladderCompleted: draft.ladderCompleted, giftsPlaced: draft.giftsPlaced },
-      santaClassification: existing?.santaClassification || getSantaClassification(getShooter(draft.shooterId)),
+      santaClassification: existing?.santaClassification || waiting?.classification || getSantaClassification(getShooter(draft.shooterId)),
       santaPrecisionNet: calc.precisionNet,
       santaDynamicNet: calc.dynamicNet,
       christmasRules: rules,
@@ -13978,16 +14106,12 @@ christmasEntry = createChristmasEntry($("#christmasPanel"), {
       createdAt: existing?.createdAt || now,
       updatedAt: now,
     };
-    if (existing) state.scores = state.scores.map((score) => score.id === existing.id ? savedScore : score);
-    else state.scores.push(savedScore);
-    logChange({ action: existing ? "edit" : "create", shooter: getShooter(savedScore.shooterId)?.name, context: "Santa Run", changes: [`${formatNumber(calc.net, 0)} netto punten · ${formatNumber(calc.time, 2)} sec · Comstock dynamisch ${formatNumber(calc.result, 3)}`] });
-    markDirty();
-    saveState();
-    render();
-    showToast("Santa Run-score lokaal opgeslagen · cloud bevestigen…");
-    Promise.resolve(pushRemoteState({ force: true, expectedScoreIds: [savedScore.id] })).then((confirmed) => {
-      showToast(confirmed ? "Santa Run-score opgeslagen en gesynchroniseerd" : "Santa Run-score staat lokaal; controleer de synchronisatiestatus");
-    }).catch(() => showToast("Santa Run-score staat lokaal; cloudopslag nog niet bevestigd"));
+    persistSantaChange(() => {
+      if (waiting) closeSantaQueueItem(waiting.id);
+      if (existing) state.scores = state.scores.map((score) => score.id === existing.id ? savedScore : score);
+      else state.scores.push(savedScore);
+      logChange({ action: existing ? "edit" : "create", shooter: getShooter(savedScore.shooterId)?.name, context: "Santa Run", changes: [`${formatNumber(calc.net, 0)} netto punten · ${formatNumber(calc.time, 2)} sec · Comstock dynamisch ${formatNumber(calc.result, 3)}`] });
+    }, "Santa Run-score opgeslagen", savedScore.id);
   },
   remove: (id) => {
     if (!isInternalCompetitionClub() || !requireTrainer()) return false;

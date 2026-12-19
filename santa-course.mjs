@@ -104,3 +104,49 @@ export function getSantaRanking(scores, shooters) {
     return { label, bestHitfactor, entries };
   });
 }
+
+// De wachtrij staat los van scores. Een afgeronde of geschrapte inschrijving mag
+// ook bij een afwijkende apparaatklok niet terugkomen uit een oude kopie.
+export function getSantaQueue(entries, deletedIds = [], scores = []) {
+  const closed = new Set(deletedIds.map((item) => item.id));
+  for (const score of scores) if (score.santaQueueId) closed.add(score.santaQueueId);
+  return (Array.isArray(entries) ? entries : [])
+    .filter((item) => item?.id && item.shooterId && item.createdAt && item.updatedAt &&
+      !closed.has(item.id) && Number.isInteger(item.hits) && item.hits >= 0 && item.hits <= SANTA_STAGES[0].max)
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)) || String(a.id).localeCompare(String(b.id)));
+}
+
+export function prepareSantaShort(state, { shooterId, hits, editId, version }, id, now) {
+  const shooter = state.shooters.find((s) => s.id === shooterId);
+  const existing = state.santaQueue.find((row) => row.id === editId);
+  if (!shooter || (!shooter.active && !existing)) throw new Error("Kies een actieve schutter");
+  if (editId && (!existing || existing.shooterId !== shooterId || existing.updatedAt !== version)) {
+    throw new Error("De wachtrij is gewijzigd. Controleer de schutter opnieuw.");
+  }
+  if (state.santaQueue.some((row) => row.shooterId === shooterId && row.id !== editId)) {
+    throw new Error("Deze schutter staat al in de wachtrij");
+  }
+  const stage = calculateSantaStage(SANTA_STAGES[0], { hits: { baubles: hits } });
+  return {
+    id: existing?.id || id, shooterId, hits: stage.hits,
+    classification: existing?.classification || getSantaClassification(shooter),
+    createdAt: existing?.createdAt || now, updatedAt: now,
+  };
+}
+
+export function checkSantaHandoff(state, draft) {
+  if (draft.editScoreId) return null;
+  const waiting = state.santaQueue.filter((row) => row.shooterId === draft.shooterId);
+  if (!draft.queueId) {
+    if (waiting.length) throw new Error("Stage 1 is al opgeslagen. Kies de schutter op de lange baan.");
+    return null;
+  }
+  const item = waiting.find((row) => row.id === draft.queueId);
+  if (!item || state.scores.some((score) => score.santaQueueId === item.id)) {
+    throw new Error("Deze ronde staat niet meer in de wachtrij.");
+  }
+  if (draft.queueVersion !== item.updatedAt || String(draft.hits.baubles) !== String(item.hits)) {
+    throw new Error("Stage 1 is gewijzigd. Controleer de score en laat opnieuw tekenen.");
+  }
+  return item;
+}

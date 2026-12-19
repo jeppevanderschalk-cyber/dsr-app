@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SANTA_STAGES, SANTA_COMPETITION_ID, createSantaDraft, calculateSantaScore, getSantaRanking, getSantaClassification } from "./santa-course.mjs";
+import { SANTA_STAGES, getSantaQueue, prepareSantaShort, checkSantaHandoff, SANTA_COMPETITION_ID, createSantaDraft, calculateSantaScore, getSantaRanking, getSantaClassification } from "./santa-course.mjs";
 
 const full = (overrides = {}) => ({ ...createSantaDraft("a"), hits: { baubles: 2, sleigh: 5, advent: 5, tree: 5, ladder: 0, cds: 5, chimney: 5, rest: 5 }, ladderCompleted: "yes", giftsPlaced: "yes", time: "100", ...overrides });
 const shooter = (id, extra = {}) => ({ id, name: id, competitionClass: "A", competitionDiscipline: "Geweer", ...extra });
@@ -137,4 +137,52 @@ test("nul dynamische punten veroorzaken geen deling door nul of tijdsbonus", () 
   const [group] = getSantaRanking([record("a", "a", zero)], [shooter("a")]);
   assert.equal(group.bestHitfactor, 0);
   assert.equal(group.entries[0].result, 100);
+});
+
+test("korte baan bewaart ook nul expliciet, zonder tijd of klassement", () => {
+  const state = { shooters: [shooter("a", { active: true, optic: true })], scores: [], santaQueue: [] };
+  const submit = (hits) => prepareSantaShort(state, { shooterId: "a", hits }, "open", "2026-12-19T09:00:00Z");
+  for (const invalid of ["", null, -1, 0.5, 3]) assert.throws(() => submit(invalid));
+  const row = submit("0");
+  assert.equal(row.hits, 0);
+  assert.equal(row.classification.optic, true);
+  state.santaQueue.push(row);
+  assert.deepEqual(getSantaRanking(state.scores, state.shooters), []);
+  assert.throws(() => submit(1), /al in de wachtrij/);
+  assert.throws(() => checkSantaHandoff(state, full()), /lange baan/);
+});
+
+test("wachtrij volgt aankomsttijd en blijft gesloten na verwijderen of afronden op een ander apparaat", () => {
+  const a = { id: "qa", shooterId: "a", hits: 0, createdAt: "10:00", updatedAt: "10:10" };
+  const b = { id: "qb", shooterId: "b", hits: 1, createdAt: "10:01", updatedAt: "10:01" };
+  const queue = [b, a, { ...b, hits: 3 }, null];
+  assert.deepEqual(getSantaQueue(queue), [a, b]);
+  assert.deepEqual(getSantaQueue(queue, [{ id: "qa", at: "10:07" }]), [b]);
+  assert.deepEqual(getSantaQueue(queue, [], [{ santaQueueId: "qb" }]), [a]);
+  assert.deepEqual(getSantaQueue(undefined), []);
+});
+
+test("lange baan controleert schutter en laatste versie van stage 1", () => {
+  const state = { shooters: [shooter("a", { active: true })], scores: [], santaQueue: [] };
+  const row = prepareSantaShort(state, { shooterId: "a", hits: "2" }, "qa", "10:00");
+  state.santaQueue.push(row);
+  const draft = full({ queueId: "qa", queueVersion: "10:00" });
+  assert.equal(checkSantaHandoff(state, draft), row);
+  assert.throws(() => checkSantaHandoff(state, { ...draft, shooterId: "b" }), /wachtrij/);
+  assert.throws(() => checkSantaHandoff(state, { ...draft, hits: { baubles: 1 } }), /gewijzigd/);
+  state.shooters[0].optic = true;
+  const correction = { shooterId: "a", hits: "1", editId: row.id, version: row.updatedAt };
+  state.santaQueue = [prepareSantaShort(state, correction, "new", "10:03")];
+  const changed = state.santaQueue[0];
+  assert.equal(changed.id, row.id);
+  assert.equal(changed.createdAt, row.createdAt);
+  assert.equal(changed.classification.optic, false);
+  assert.throws(() => checkSantaHandoff(state, draft), /gewijzigd/);
+  assert.throws(() => prepareSantaShort(state, correction, "new", "10:04"), /gewijzigd/);
+  draft.queueVersion = changed.updatedAt;
+  draft.hits.baubles = String(changed.hits);
+  assert.equal(checkSantaHandoff(state, draft), changed);
+  assert.equal(calculateSantaScore(draft).net, 550);
+  state.scores.push({ santaQueueId: row.id });
+  assert.throws(() => checkSantaHandoff(state, draft), /wachtrij/);
 });
