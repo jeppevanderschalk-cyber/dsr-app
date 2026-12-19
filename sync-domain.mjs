@@ -1,4 +1,4 @@
-import { isSantaRevisionConfirmed } from "./santa-score-edit.mjs?v=169";
+import { isSantaRevisionConfirmed } from "./santa-score-edit.mjs?v=170";
 export function getMissingScoreIds(localState, remoteState) {
   const remoteIds = new Set((remoteState?.scores || []).map((score) => String(score?.id || "")).filter(Boolean));
   return (localState?.scores || [])

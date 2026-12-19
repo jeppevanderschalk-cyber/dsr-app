@@ -1,5 +1,5 @@
-import { getSantaScoreVersion } from "./santa-score-edit.mjs?v=169";
-import { SANTA_STAGES, SANTA_TREE, calculateSantaStage, SANTA_RULES, SANTA_OPTIC_PERCENT, SANTA_COMPETITION_ID, createSantaDraft, calculateSantaScore, getSantaRanking, getSantaClassification, getSantaQueue } from "./santa-course.mjs?v=169";
+import { getSantaScoreVersion } from "./santa-score-edit.mjs?v=170";
+import { SANTA_STAGES, SANTA_TREE, calculateSantaStage, SANTA_RULES, SANTA_OPTIC_PERCENT, SANTA_COMPETITION_ID, createSantaDraft, calculateSantaScore, getSantaRanking, getSantaClassification, getSantaQueue } from "./santa-course.mjs?v=170";
 import { CHRISTMAS_COMPETITION_ID } from "./christmas-course.mjs";
 const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 const number = (value, digits = 0) => Number(value || 0).toLocaleString("nl-NL", { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -449,11 +449,13 @@ export function createSantaEntry(host, actions) {
     if (!draft.queueId && !draft.editScoreId && actions.getState().scores.some((s) => s.competitionId === SANTA_COMPETITION_ID && s.shooterId === draft.shooterId) && !window.confirm("Deze nieuwe ronde wordt een oefenronde. De eerste ronde blijft meetellen. Doorgaan?")) return;
     const signature = document.createElement("canvas"); signature.width = Math.min(800, canvas.width); signature.height = Math.round(canvas.height * signature.width / canvas.width);
     const context = signature.getContext("2d"); context.fillStyle = "#0d0d0f"; context.fillRect(0, 0, signature.width, signature.height); context.drawImage(canvas, 0, 0, signature.width, signature.height);
+    const editing = Boolean(draft.editScoreId);
     saving = true; $("[data-christmas-save]").disabled = true;
     try {
       await actions.save({ draft: structuredClone(draft), calc, rules: { ...SANTA_RULES }, signatureDataUrl: signature.toDataURL("image/jpeg", 0.82) });
       reset(); notice(); render(true);
-      if (lane === "long") scrollToLane();
+      if (editing) showRecords();
+      else if (lane === "long") scrollToLane();
     } catch (error) { actions.toast(error.message || "Santa Run kon niet worden opgeslagen"); }
     finally { saving = false; $("[data-christmas-save]").disabled = false; }
   });

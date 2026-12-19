@@ -1,4 +1,4 @@
-import { SANTA_COMPETITION_ID, SANTA_STAGES, SANTA_OPTIC_PERCENT, calculateSantaScore, getSantaRanking, getSantaClassification, getSantaQueue } from "./santa-course.mjs?v=169";
+import { SANTA_COMPETITION_ID, SANTA_STAGES, SANTA_OPTIC_PERCENT, calculateSantaScore, getSantaRanking, getSantaClassification, getSantaQueue } from "./santa-course.mjs?v=170";
 
 const santaScores = (state) => state.scores.filter((score) => score.competitionId === SANTA_COMPETITION_ID);
 
