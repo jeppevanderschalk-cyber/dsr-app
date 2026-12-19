@@ -1,4 +1,4 @@
-import { SANTA_STAGES, SANTA_TREE, calculateSantaStage, SANTA_RULES, SANTA_OPTIC_PERCENT, SANTA_COMPETITION_ID, createSantaDraft, calculateSantaScore, getSantaRanking, getSantaClassification, getSantaQueue } from "./santa-course.mjs?v=166";
+import { SANTA_STAGES, SANTA_TREE, calculateSantaStage, SANTA_RULES, SANTA_OPTIC_PERCENT, SANTA_COMPETITION_ID, createSantaDraft, calculateSantaScore, getSantaRanking, getSantaClassification, getSantaQueue } from "./santa-course.mjs?v=167";
 import { CHRISTMAS_COMPETITION_ID } from "./christmas-course.mjs";
 const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 const number = (value, digits = 0) => Number(value || 0).toLocaleString("nl-NL", { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -39,6 +39,7 @@ export function createSantaEntry(host, actions) {
   const $ = (selector) => host.querySelector(selector);
   host.innerHTML = `
     <div class="christmas-heading"><img src="svbb-competition-christmas-logo-v2.png" alt="SVBB Santa Run" width="100" height="82" /><div><span class="christmas-kicker">Interne competitie · 7 stages</span><h3>Santa Run</h3><p>Stage 1 rustig. Daarna de cadeaus op tijd bezorgen.</p></div></div>
+    <p class="internal-help" data-santa-sync-status role="status" aria-live="polite"></p>
     <p class="internal-help">Alleen de eerste volledige ronde telt. De schutter tekent na stage 7 voor beide banen.</p>
     <a class="mini-action christmas-parcours-link" href="santa-run-2026-parcours.pdf" target="_blank" rel="noopener">Bekijk het parcours (PDF)</a>
     <details class="christmas-rules"><summary>Puntentelling en klassementen · adviesregeling</summary>

@@ -6226,8 +6226,9 @@ import {
 } from "./shootout-domain.mjs";
 import { computeStageContribution } from "./internal-competition-domain.mjs";
 import { CHRISTMAS_COMPETITION_ID, normalizeChristmasRules } from "./christmas-course.mjs";
-import { createSantaEntry as createChristmasEntry } from "./santa-entry.mjs?v=166";
-import { SANTA_COMPETITION_ID, SANTA_OPTIC_PERCENT, getSantaClassification, getSantaQueue, prepareSantaShort, checkSantaHandoff } from "./santa-course.mjs?v=166";
+import { createSantaEntry as createChristmasEntry } from "./santa-entry.mjs?v=167";
+import { SANTA_COMPETITION_ID, SANTA_STAGES, SANTA_OPTIC_PERCENT, getSantaClassification, getSantaQueue, prepareSantaShort, checkSantaHandoff } from "./santa-course.mjs?v=167";
+import { getSantaDisplayRanking, getLatestSantaScore, getSantaIpadData } from "./santa-display.mjs?v=167";
 
 import { isScoreStateConfirmed } from "./sync-domain.mjs?v=165";
 
@@ -6651,6 +6652,7 @@ let shootOutDuelDraft = { matchId: "", scoreA: "", scoreB: "", fasterShooterId: 
 // scoreformulier leegmaakt voor de volgende schutter (en niet wanneer een
 // trainer 'm gewoon handmatig even opent om de stand te checken).
 let ipadViewAutoOpenedAfterSave = false;
+let ipadSantaScoreId = "";
 let activeSyncPush = null;
 let sharedSantaQueue = new Map();
 
@@ -7480,6 +7482,12 @@ function isSyncConfigured() {
 }
 
 function renderSyncStatus() {
+  if (isInternalCompetitionClub()) {
+    $$("[data-santa-sync-status]").forEach((element) => {
+      element.textContent = syncStatus;
+      element.classList.toggle("is-error", /fout|niet gelukt|opnieuw inloggen/.test(syncStatus));
+    });
+  }
   const element = $("#syncStatus");
   if (!element) return;
   element.textContent = syncStatus;
@@ -7563,7 +7571,7 @@ async function pullRemoteState({ silent = false } = {}) {
     }
     setSyncStatus(`Live sync actief. Laatst bijgewerkt: ${formatSyncTime(lastSyncedAt)}`);
   } catch (error) {
-    if (!silent) setSyncStatus("Synchronisatie niet gelukt. Lokale opslag blijft actief.");
+    if (!silent || isInternalCompetitionClub()) setSyncStatus("Synchronisatie niet gelukt. Lokale opslag blijft actief.");
   } finally {
     isPullingRemoteState = false;
   }
@@ -8711,7 +8719,12 @@ function getInternalStageContribution(stage, score, dynamicFastestTimeByStage) {
   });
 }
 
+function isSantaCompetitionView() {
+  return isInternalCompetitionClub() && scoreEntryMode === "christmas";
+}
+
 function getInternalCompetitionRanking(filters = {}) {
+  if (isSantaCompetitionView()) return getSantaDisplayRanking(state, filters);
   const completeOnly = Boolean(filters.completeOnly);
   const level = filters.level || "all";
   const discipline = filters.discipline || "all";
@@ -9748,6 +9761,10 @@ function renderScoreMode() {
 }
 
 function renderScores() {
+  if (!isSantaCompetitionView()) {
+    $("#ipadResultButton").title = "iPad view lange baan";
+    $("#ipadResultButton").setAttribute("aria-label", "iPad view lange baan");
+  }
   const apsMode = isApsCompetitionClub();
   const shootOutMode = renderScoreMode();
   const recentList = $("#recentScores");
@@ -9756,7 +9773,9 @@ function renderScores() {
   if (apsRecentList) apsRecentList.hidden = !apsMode;
   $("#regularScoreProgress").hidden = isInternalCompetitionClub() && scoreEntryMode === "christmas";
   if (isInternalCompetitionClub() && scoreEntryMode === "christmas") {
-    $("#ipadResultButton").hidden = true;
+    $("#ipadResultButton").hidden = false;
+    $("#ipadResultButton").title = "iPad view Santa Run · 7 stages";
+    $("#ipadResultButton").setAttribute("aria-label", "iPad view Santa Run · 7 stages");
     return;
   }
   if (apsMode) {
@@ -10310,6 +10329,7 @@ function formatInternalRoundMetrics(result) {
 }
 
 function formatInternalStageResult(result) {
+  if (result.stage.santa) return `${formatNumber(result.points, 0)}/${result.stage.maxPoints} punten${result.stage.id === "baubles" ? " · zonder tijd" : " · binnen gezamenlijke looptijd"}`;
   const status = result.score?.status && result.score.status !== "normal" ? ` · ${getScoreStatusMeta(result.score.status).label}` : "";
   if (result.stage.scoringType === "precision") {
     return `${formatNumber(result.points, 0)}/${formatNumber(result.stage.maxPoints, 0)} punten · bijdrage ${formatNumber(result.contribution, 2)}${status}`;
@@ -10319,6 +10339,7 @@ function formatInternalStageResult(result) {
 }
 
 function formatScoreDetails(score, shooter = getShooter(score.shooterId)) {
+  if (isInternalCompetitionClub() && score.competitionId === SANTA_COMPETITION_ID) return `Santa Run · 7 stages · ${formatNumber(score.net, 0)}/600 punten · stage 2–7 ${formatNumber(score.time, 2)} sec`;
   if (isInternalCompetitionClub() && score.stageId) {
     const stage = getInternalStage(score.stageId);
     const status = score.status && score.status !== "normal" ? ` · ${getScoreStatusMeta(score.status).label}` : "";
@@ -10405,6 +10426,7 @@ function latestInternalScoreForStage(stageId) {
 // schutter en slaat op; dat wordt pas zichtbaar zodra de lange baan is
 // opgeslagen, zodat elke schutter zijn totaal na alle stages te zien krijgt.
 function getIpadResultShooterId() {
+  if (isSantaCompetitionView()) return getLatestSantaScore(state, ipadSantaScoreId)?.shooterId || "";
   if (isApsCompetitionClub()) return getApsIpadResultShooterId();
   return latestInternalScoreForStage("stage-long")?.shooterId || "";
 }
@@ -10622,6 +10644,16 @@ function buildIpadResultCards(data) {
   `;
 }
 
+function buildSantaIpadResultCards({ shooter, classification, label, calc, entry, practice, topThree, score }) {
+  const metric = (label, value) => `<div class="ipad-result-metric"><span>${label}</span><strong>${value}</strong></div>`;
+  const stageRows = calc.stages.map((stage, index) => `<div class="ipad-result-podium-row"><span>${index + 1}</span><div><strong>${escapeHtml(SANTA_STAGES[index].label)}</strong></div><span>${stage.net}/${stage.maximum}</span></div>`).join("");
+  const podium = topThree.map((row) => `<div class="ipad-result-podium-row${row.shooter.id === shooter.id ? " is-current" : ""}"><span>${row.position}</span><div><strong>${escapeHtml(row.shooter.name)}</strong><small>Stage 1 ${row.calc.precisionNet} · dynamisch ${formatNumber(row.dynamicContribution, 2)}</small></div><span>${formatNumber(row.result, 2)}</span></div>`).join("");
+  return `<section class="ipad-result-card"><div class="ipad-result-main"><div class="ipad-result-name"><strong>${escapeHtml(shooter.name)}</strong><small>${escapeHtml(label)}${classification.optic ? ` · Optiek −${formatNumber(SANTA_OPTIC_PERCENT, 1)}%` : ""}</small>${practice ? `<small>Laatste ronde is een oefenronde; de eerste ronde blijft meetellen.</small>` : ""}<small data-santa-sync-status>${escapeHtml(syncStatus)}</small></div><div class="ipad-result-position"><div><span>positie</span><strong>${entry.position ? `#${entry.position}` : "DQ"}</strong></div></div></div>
+    <div class="ipad-result-metrics">${metric("Wedstrijdscore", `${formatNumber(entry.result, 2)} / 600`)}${metric("Stage 1 · zonder tijd", `${calc.precisionNet} / 100`)}${metric("Stages 2–7", `${calc.dynamicNet} / 500`)}${metric("Looptijd stages 2–7", `${formatNumber(calc.time, 2)} sec`)}${metric("Afgerond", score.status === "dq" ? "DQ" : score.status === "ended" ? "Einde wedstrijd" : "7 / 7 stages")}</div></section>
+    <section class="ipad-result-card ipad-result-podium"><h3>Top 3 ${escapeHtml(label)}</h3><div class="ipad-result-podium-list">${podium || `<div class="empty">Nog geen stand in dit klassement.</div>`}</div></section>
+    <details class="ipad-result-card"><summary>${practice ? "Laatste oefenronde" : "Resultaat per stage"} · 7 stages</summary><div class="ipad-result-podium-list">${stageRows}</div></details>`;
+}
+
 function renderIpadResultView() {
   const overlay = $("#ipadResultOverlay");
   const body = $("#ipadResultBody");
@@ -10638,6 +10670,13 @@ function renderIpadResultView() {
     return;
   }
 
+  if (isSantaCompetitionView()) {
+    const santaData = getSantaIpadData(state, ipadSantaScoreId);
+    if (kicker) kicker.textContent = "Santa Run · 7 stages · live";
+    body.innerHTML = santaData ? buildSantaIpadResultCards(santaData) : `<div class="empty">Wachten op een afgeronde Santa Run… Na opslag van alle 7 stages verschijnt hier automatisch het eindresultaat.</div>`;
+    return;
+  }
+
   const data = getInternalIpadResultData(getIpadResultShooterId());
   if (!data) {
     body.innerHTML = `<div class="empty">Wachten op afronding van de lange baan… zodra een schutter alle stages heeft afgerond, verschijnt hier zijn of haar eindresultaat.</div>`;
@@ -10647,7 +10686,8 @@ function renderIpadResultView() {
   body.innerHTML = buildIpadResultCards(data);
 }
 
-function openIpadResultView() {
+function openIpadResultView(scoreId = "") {
+  if (isSantaCompetitionView()) ipadSantaScoreId = typeof scoreId === "string" ? scoreId : "";
   if (!isCompetitionModeClub()) {
     showToast("iPad view is alleen voor de competitie");
     return;
@@ -10655,7 +10695,7 @@ function openIpadResultView() {
   // De weergave toont het eindresultaat van de schutter die als laatste de
   // lange baan heeft afgerond. Openen kan zodra er ergens een lange baan is
   // opgeslagen (door een van de trainers, via de sync).
-  if (!getIpadResultShooterId()) {
+  if (!isSantaCompetitionView() && !getIpadResultShooterId()) {
     showToast("Nog geen afgeronde lange baan");
     return;
   }
@@ -10668,6 +10708,11 @@ function openIpadResultView() {
 function closeIpadResultView() {
   const overlay = $("#ipadResultOverlay");
   if (overlay) overlay.hidden = true;
+  if (isSantaCompetitionView()) {
+    ipadSantaScoreId = "";
+    ipadViewAutoOpenedAfterSave = false;
+    return;
+  }
   if (ipadViewAutoOpenedAfterSave) {
     ipadViewAutoOpenedAfterSave = false;
     // Terug naar het scoreformulier, klaar om de volgende schutter te kiezen.
@@ -10688,7 +10733,7 @@ function getBeamerRows() {
   const rankingItems = isInternalCompetitionClub()
     ? getInternalCompetitionRanking({ completeOnly: false })
     : getSortedRankingItems({ discipline: "all", level: "all" });
-  const rankByShooter = new Map(rankingItems.map((item, index) => [item.shooter.id, { ...item, position: index + 1 }]));
+  const rankByShooter = new Map(rankingItems.map((item, index) => [item.shooter.id, { ...item, position: item.santa ? item.position : index + 1 }]));
   const activeShooters = state.shooters.filter((shooter) => shooter.active);
 
   return activeShooters
@@ -10697,10 +10742,11 @@ function getBeamerRows() {
       const latestScore = getLatestShooterScore(shooter.id);
       return {
         shooter,
+        santa: Boolean(item?.santa),
         position: item?.position || 0,
         average: isInternalCompetitionClub() ? item?.overallScore || 0 : item?.hitfactor || 0,
-        competitionClass: getShooterInternalClass(shooter),
-        competitionDiscipline: getShooterInternalDiscipline(shooter),
+        competitionClass: item?.santa ? item.competitionClass : getShooterInternalClass(shooter),
+        competitionDiscipline: item?.santa ? item.discipline : getShooterInternalDiscipline(shooter),
         caliber: getShooterCaliber(shooter),
         precisionContribution: item?.precisionContribution || 0,
         dynamicContribution: item?.dynamicContribution || 0,
@@ -10762,7 +10808,7 @@ function getBeamerLevelGroups(rows) {
           if (b.position) return 1;
           return a.shooter.name.localeCompare(b.shooter.name, "nl");
         })
-        .map((row, index) => ({ ...row, levelPosition: row.position ? index + 1 : 0 })),
+        .map((row, index) => ({ ...row, levelPosition: row.santa ? row.position : row.position ? index + 1 : 0 })),
     }));
 }
 
@@ -11245,6 +11291,9 @@ function renderBeamerBoard() {
   if (formula) {
     formula.hidden = !internalMode;
     if (internalMode) {
+      if (isSantaCompetitionView()) {
+        formula.innerHTML = `<strong>Santa Run · maximaal 600 punten</strong><span>Stage 1: maximaal 100 punten, zonder tijd</span><span>Stages 2–7: 500 × eigen hitfactor ÷ beste hitfactor binnen de klasse</span><span>Hitfactor = punten stages 2–7 ÷ looptijd · Optiek −${formatNumber(SANTA_OPTIC_PERCENT, 1)}%</span>`;
+      } else {
       const shortMax = formatNumber(getInternalStageMaxPoints("stage-short"), 0);
       const longMax = formatNumber(getInternalStageMaxPoints("stage-long"), 0);
       formula.innerHTML = `
@@ -11254,6 +11303,7 @@ function renderBeamerBoard() {
         <span>precisie = netto ÷ ${longMax} · snelheid = snelste tijd ÷ eigen tijd</span>
         <span>Optic-schutter: eindscore × ${formatNumber(opticScoreMultiplier, 2)}</span>
       `;
+      }
     }
   }
 
@@ -11285,7 +11335,7 @@ function renderBeamerBoard() {
         const internalStageText = `${row.completedStages}/${row.totalStages} · ${row.status}${row.extraRoundsCount ? ` <b class="beamer-extra-rounds">+${row.extraRoundsCount} extra</b>` : ""}`;
         return `
           <div class="beamer-row${podiumClass}${rimfireRowClass}">
-            <span class="beamer-rank">${row.levelPosition || "—"}</span>
+            <span class="beamer-rank">${row.santa && row.status === "DQ" ? "DQ" : row.levelPosition || "—"}</span>
             <strong>${escapeHtml(row.shooter.name)}${row.shooter.optic ? " · Optic" : ""}${caliberBadge}</strong>
             <span class="beamer-score">${row.position ? `${formatNumber(row.average, internalMode ? 2 : 1)}${internalMode ? "" : "%"}` : "—"}</span>
             <span>${internalMode ? internalScoreText : scoreTimeText}</span>
@@ -12135,7 +12185,7 @@ function addDemoScores() {
 function exportCsv() {
   if (isInternalCompetitionClub()) {
     const ranking = getInternalCompetitionRanking({ completeOnly: false });
-    const stageHeaders = INTERNAL_COMPETITION_CONFIG.stages.map((stage, index) => `${index + 1}. ${stage.label}`);
+    const stageHeaders = (isSantaCompetitionView() ? SANTA_STAGES : INTERNAL_COMPETITION_CONFIG.stages).map((stage, index) => `${index + 1}. ${stage.label}`);
     const rows = [
       ["Positie", "Schutter", "Niveau", "Kort", "Lang", "Eindscore", "Status", "Voltooid", ...stageHeaders],
       ...ranking.map((item, index) => [
@@ -12201,7 +12251,7 @@ function exportCsv() {
 function getProgressPdfData(allDisciplines = false) {
   if (isInternalCompetitionClub()) {
     const ranking = getInternalCompetitionRanking({ completeOnly: false });
-    const columns = [...INTERNAL_COMPETITION_CONFIG.stages.map((stage, index) => String(index + 1)), "Eind"];
+    const columns = [...(isSantaCompetitionView() ? SANTA_STAGES : INTERNAL_COMPETITION_CONFIG.stages).map((stage, index) => String(index + 1)), "Eind"];
     return {
       discipline: "Interne competitie",
       generatedAt: new Date(),
@@ -12674,9 +12724,9 @@ function downloadInternalScorecardPdf(shooterId) {
     generatedText: new Intl.DateTimeFormat("nl-NL", { dateStyle: "medium", timeStyle: "short" }).format(new Date()),
     shooterName: item.shooter.name,
     shooterMeta: `${getShooterLevelLabel(item.shooter)} · ${item.completedStages}/${item.totalStages} onderdelen · status ${item.status}`,
-    endScoreText: `${formatNumber(item.overallScore, 2)} / 100  (kort ${formatNumber(item.precisionContribution, 1)}/40 · lang ${formatNumber(item.dynamicContribution, 1)}/60)`,
+    endScoreText: item.santa ? `${formatNumber(item.overallScore, 2)} / 600 (stage 1 ${formatNumber(item.precisionContribution, 1)}/100 · stage 2–7 ${formatNumber(item.dynamicContribution, 1)}/500)` : `${formatNumber(item.overallScore, 2)} / 100  (kort ${formatNumber(item.precisionContribution, 1)}/40 · lang ${formatNumber(item.dynamicContribution, 1)}/60)`,
     stages,
-    footer: `Formule: korte baan = netto / ${getInternalStageMaxPoints("stage-short")} x 40 · lange baan = (precisie x 70% + snelheid x 30%) x 60% · optic x ${formatNumber(opticScoreMultiplier, 2)}`,
+    footer: item.santa ? `Santa Run: stage 1 + 500 x eigen hitfactor / beste hitfactor binnen de klasse; optiek -${formatNumber(SANTA_OPTIC_PERCENT, 1)}%` : `Formule: korte baan = netto / ${getInternalStageMaxPoints("stage-short")} x 40 · lange baan = (precisie x 70% + snelheid x 30%) x 60% · optic x ${formatNumber(opticScoreMultiplier, 2)}`,
   };
   const blob = createScorecardPdf(data);
   const url = URL.createObjectURL(blob);
@@ -13910,6 +13960,7 @@ function startApp(role, clubCode = DEFAULT_CLUB_CODE) {
   state = loadState();
   // Het actuele parcours opent direct, uitsluitend bij Interne competitie.
   scoreEntryMode = isInternalCompetitionClub() ? "christmas" : "regular";
+  ipadSantaScoreId = "";
   sharedSantaQueue.clear();
   christmasEntry?.reset("");
   scoreDraft = createEmptyDraft();
@@ -14021,6 +14072,7 @@ $("#copyIbanButton").addEventListener("click", async () => {
 // Sla een overdracht en de bijbehorende wachtrij samen op. Bij een volle
 // lokale opslag mag de invoer niet verdwijnen of als opgeslagen worden getoond.
 function persistSantaChange(change, message, scoreId) {
+  const documentId = getRemoteDocumentId();
   const previous = state;
   state = { ...previous, scores: [...previous.scores], santaQueue: [...previous.santaQueue] };
   try {
@@ -14033,8 +14085,13 @@ function persistSantaChange(change, message, scoreId) {
   }
   render();
   showToast(message + " · synchroniseren…");
-  pushRemoteState({ force: true, expectedScoreIds: scoreId ? [scoreId] : [] }).then((confirmed) => {
-    if (isInternalCompetitionClub() && isTrainer()) {
+  setSyncStatus(message + " · lokaal bewaard, cloud bevestigen…");
+  return pushRemoteState({ force: true, expectedScoreIds: scoreId ? [scoreId] : [] }).then((confirmed) => {
+    if (isInternalCompetitionClub() && isTrainer() && documentId === getRemoteDocumentId()) {
+      if (confirmed && scoreId && isSantaCompetitionView()) {
+        ipadViewAutoOpenedAfterSave = true;
+        openIpadResultView(scoreId);
+      }
       showToast(confirmed ? message + " · gesynchroniseerd" : "Alleen lokaal opgeslagen. Controleer de verbinding.");
     }
   });
