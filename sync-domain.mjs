@@ -1,4 +1,4 @@
-import { isSantaRevisionConfirmed } from "./santa-score-edit.mjs?v=170";
+import { isSantaRevisionConfirmed } from "./santa-score-edit.mjs?v=171";
 export function getMissingScoreIds(localState, remoteState) {
   const remoteIds = new Set((remoteState?.scores || []).map((score) => String(score?.id || "")).filter(Boolean));
   return (localState?.scores || [])
@@ -9,6 +9,7 @@ export function getMissingScoreIds(localState, remoteState) {
 export function isScoreStateConfirmed(localState, remoteState, expectedScoreIds = []) {
   if (getMissingScoreIds(localState, remoteState).length || !isSantaQueueConfirmed(localState, remoteState)) return false;
   const remoteIds = new Set((remoteState?.scores || []).map((score) => String(score?.id || "")).filter(Boolean));
+  if ((localState.scores || []).some((score) => !isSantaRevisionConfirmed(score, remoteState.scores?.find((remote) => remote.id === score.id)))) return false;
   return expectedScoreIds.every((id) => {
     const local = localState.scores?.find((score) => score.id === id);
     const remote = remoteState.scores?.find((score) => score.id === id);

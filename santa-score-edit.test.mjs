@@ -32,6 +32,7 @@ test("historie bewaart alle oorspronkelijke velden en de handtekening zonder rec
 test("cloudbevestiging accepteert geen oude score met hetzelfde id", () => {
   const corrected = { ...original, santaRevisionId: "v2", santaRevisions: getSantaRevisionHistory(original, "now"), time: 120 };
   assert.equal(isSantaRevisionConfirmed(corrected, original), false);
+  assert.equal(isScoreStateConfirmed({ scores: [corrected] }, { scores: [original] }), false);
   assert.equal(isScoreStateConfirmed({ scores: [corrected] }, { scores: [original] }, [corrected.id]), false);
   assert.equal(isScoreStateConfirmed({ scores: [corrected] }, { scores: [corrected] }, [corrected.id]), true);
   assert.equal(isSantaRevisionConfirmed(corrected, { ...corrected, time: 100 }), false);
