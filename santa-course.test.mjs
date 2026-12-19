@@ -102,7 +102,7 @@ test("referentie is per discipline én klasse, vastgelegd bij opslag", () => {
   assert.equal(groups.find((g) => g.label === "Geweer · Klasse B").entries[0].result, 600);
 });
 
-test("één klassement met 15% aftrek over de hele gewogen eindscore voor optiek", () => {
+test("één klassement met 7,5% aftrek over de hele gewogen eindscore voor optiek", () => {
   const scores = [
     record("jan", "jan", full({ hits: { ...full().hits, advent: 0, tree: 4 } })),
     record("piet", "piet", full({ hits: { ...full().hits, baubles: 1 } })),
@@ -114,15 +114,15 @@ test("één klassement met 15% aftrek over de hele gewogen eindscore voor optiek
   assert.equal(groups.length, 1);
   assert.equal(groups[0].bestHitfactor, 5);
   assert.deepEqual(groups[0].entries.map((e) => [e.position, e.shooter.id, e.baseResult, e.result]), [
-    [1, "kees", 580, 493],
-    [2, "jan", 480, 480],
-    [3, "piet", 550, 467.5],
+    [1, "kees", 580, 536.5],
+    [2, "piet", 550, 508.75],
+    [3, "jan", 480, 480],
   ]);
 });
 
-test("bestaande optic-correctie; snapshots blijven gelijk bij profielwijziging", () => {
-  const [group] = getSantaRanking([record("a", "a", full(), { santaClassification: { discipline: "Geweer", competitionClass: "A", optic: true } })], [shooter("a", { optic: false })]);
-  assert.equal(group.entries[0].result, 510);
+test("ook een oudere ronde krijgt 7,5% aftrek op basis van de destijds vastgelegde optiek", () => {
+  const [group] = getSantaRanking([record("a", "a", full(), { christmasRules: { version: 3, opticMultiplier: 0.85 }, santaClassification: { discipline: "Geweer", competitionClass: "A", optic: true } })], [shooter("a", { optic: false })]);
+  assert.equal(group.entries[0].result, 555);
   assert.deepEqual(getSantaClassification({ level: "Gevorderd", discipline: "Rifle", optic: true }), { competitionClass: "B", discipline: "Geweer", optic: true });
 });
 

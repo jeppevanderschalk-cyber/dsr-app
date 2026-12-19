@@ -6226,8 +6226,8 @@ import {
 } from "./shootout-domain.mjs";
 import { computeStageContribution } from "./internal-competition-domain.mjs";
 import { CHRISTMAS_COMPETITION_ID, normalizeChristmasRules } from "./christmas-course.mjs";
-import { createSantaEntry as createChristmasEntry } from "./santa-entry.mjs?v=165";
-import { SANTA_COMPETITION_ID, getSantaClassification, getSantaQueue, prepareSantaShort, checkSantaHandoff } from "./santa-course.mjs?v=165";
+import { createSantaEntry as createChristmasEntry } from "./santa-entry.mjs?v=166";
+import { SANTA_COMPETITION_ID, SANTA_OPTIC_PERCENT, getSantaClassification, getSantaQueue, prepareSantaShort, checkSantaHandoff } from "./santa-course.mjs?v=166";
 
 import { isScoreStateConfirmed } from "./sync-domain.mjs?v=165";
 
@@ -11487,13 +11487,16 @@ function renderProfiles() {
         : 0;
       const penalties = scores.reduce((sum, score) => sum + Math.abs(score.penaltyPoints), 0);
       const avgHitfactor = time > 0 ? points / time : 0;
+      const profileLevel = isInternalCompetitionClub() && shooter.optic
+        ? `${getInternalClassLabel(getShooterInternalClass(shooter))} · Optiek · Santa Run −${formatNumber(SANTA_OPTIC_PERCENT, 1)}% · Gewone competitie −${opticScorePenalty}%`
+        : getShooterLevelLabel(shooter);
 
       return `
         <article class="profile-item">
           <span class="profile-avatar">${escapeHtml(shooter.name.slice(0, 1).toUpperCase())}</span>
           <div class="profile-meta">
             <strong>${escapeHtml(shooter.name)}</strong>
-            <small>${getShooterLevelLabel(shooter)} · ${isInternalCompetitionClub() ? `${getShooterInternalDiscipline(shooter)} · ${getShooterCaliber(shooter)}` : normalizeDiscipline(shooter.discipline)} · HF ${formatNumber(avgHitfactor, 3)} · Beste ${formatNumber(bestScore, 0)} · Tijd ${formatNumber(bestTime, 2)} · Alpha ${formatNumber(avgAlpha, 1)} · Straf ${formatNumber(penalties, 0)}</small>
+            <small>${profileLevel} · ${isInternalCompetitionClub() ? `${getShooterInternalDiscipline(shooter)} · ${getShooterCaliber(shooter)}` : normalizeDiscipline(shooter.discipline)} · HF ${formatNumber(avgHitfactor, 3)} · Beste ${formatNumber(bestScore, 0)} · Tijd ${formatNumber(bestTime, 2)} · Alpha ${formatNumber(avgAlpha, 1)} · Straf ${formatNumber(penalties, 0)}</small>
           </div>
           <label class="toggle profile-optic-toggle" title="Optic schutter" data-trainer-only data-internal-competition-only>
             <input type="checkbox" class="switch" ${shooter.optic ? "checked" : ""} data-shooter-optic="${shooter.id}" aria-label="${escapeHtml(shooter.name)} optic schutter" />

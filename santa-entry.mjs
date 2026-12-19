@@ -1,11 +1,11 @@
-import { SANTA_STAGES, SANTA_TREE, calculateSantaStage, SANTA_RULES, SANTA_COMPETITION_ID, createSantaDraft, calculateSantaScore, getSantaRanking, getSantaClassification, getSantaQueue } from "./santa-course.mjs?v=165";
+import { SANTA_STAGES, SANTA_TREE, calculateSantaStage, SANTA_RULES, SANTA_OPTIC_PERCENT, SANTA_COMPETITION_ID, createSantaDraft, calculateSantaScore, getSantaRanking, getSantaClassification, getSantaQueue } from "./santa-course.mjs?v=166";
 import { CHRISTMAS_COMPETITION_ID } from "./christmas-course.mjs";
 const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 const number = (value, digits = 0) => Number(value || 0).toLocaleString("nl-NL", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 const hitInput = (stage) => `<div class="long-stage-line"><label for="santa-${stage.id}">${escape(stage.targetLabel)}<small>0 t/m ${stage.max} · vul ook 0 in</small></label><button class="long-stage-step" type="button" data-santa-step="${stage.id}" data-delta="-1" aria-label="${escape(stage.targetLabel)} verlagen">−</button><input id="santa-${stage.id}" type="number" min="0" max="${stage.max}" step="1" inputmode="numeric" required data-santa-hits="${stage.id}" placeholder="—" /><button class="long-stage-step" type="button" data-santa-step="${stage.id}" data-delta="1" aria-label="${escape(stage.targetLabel)} verhogen">+</button></div>`;
 
-const opticPercent = number((1 - SANTA_RULES.opticMultiplier) * 100);
+const opticPercent = number(SANTA_OPTIC_PERCENT, 1);
 const sightLabel = ({ optic }) => optic ? `Optiek · −${opticPercent}% op de eindscore` : "Keep en korrel · geen aftrek";
 const sightRules = `Per discipline (Pistool of Geweer) en klasse (A, B of C) is er één gezamenlijk klassement. Met keep en korrel geldt geen aftrek. Bij een red dot, holografisch vizier of vergrotende optiek gaat er ${opticPercent}% van de gewogen eindscore af, inclusief stage 1.`;
 

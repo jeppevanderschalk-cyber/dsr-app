@@ -1,6 +1,7 @@
 // Santa Run uit document9.pdf. Eigen versie: eerdere kerstscores blijven intact.
 export const SANTA_COMPETITION_ID = "internal-santa-run-2026-v2";
-export const SANTA_RULES = Object.freeze({ version: 3, scoring: "split-comstock", precisionMaximum: 100, dynamicMaximum: 500, timeLimit: 300, opticMultiplier: 0.85 });
+export const SANTA_OPTIC_PERCENT = 7.5;
+export const SANTA_RULES = Object.freeze({ version: 4, scoring: "split-comstock", precisionMaximum: 100, dynamicMaximum: 500, timeLimit: 300, opticMultiplier: 1 - SANTA_OPTIC_PERCENT / 100 });
 export const SANTA_TREE = Object.freeze({ id: "tree", targetLabel: "Treffers op de kerstboom", max: 5, value: 20 });
 export const SANTA_STAGES = Object.freeze([
   { id: "baubles", label: "Stage 1 · Scherven brengen geluk", description: "Staand · dubbelloops jachtgeweer · 2 kerstballen · 50 punten per geraakte bal. Rustig, zonder tijdsdruk; buiten de looptijd.", targetLabel: "Geraakte kerstballen", max: 2, maximum: 100, value: 50 },
