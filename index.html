@@ -6227,11 +6227,12 @@ import {
 } from "./shootout-domain.mjs";
 import { computeStageContribution } from "./internal-competition-domain.mjs";
 import { CHRISTMAS_COMPETITION_ID, normalizeChristmasRules } from "./christmas-course.mjs";
-import { createSantaEntry as createChristmasEntry } from "./santa-entry.mjs?v=168";
-import { SANTA_COMPETITION_ID, SANTA_STAGES, SANTA_OPTIC_PERCENT, getSantaClassification, getSantaQueue, prepareSantaShort, checkSantaHandoff } from "./santa-course.mjs?v=168";
-import { getSantaDisplayRanking, getLatestSantaScore, getSantaIpadData } from "./santa-display.mjs?v=168";
+import { createSantaEntry as createChristmasEntry } from "./santa-entry.mjs?v=169";
+import { SANTA_COMPETITION_ID, SANTA_STAGES, SANTA_OPTIC_PERCENT, getSantaClassification, getSantaQueue, prepareSantaShort, checkSantaHandoff } from "./santa-course.mjs?v=169";
+import { getSantaDisplayRanking, getLatestSantaScore, getSantaIpadData } from "./santa-display.mjs?v=169";
+import { assertSantaScoreEditable, getSantaRevisionHistory } from "./santa-score-edit.mjs?v=169";
 
-import { isScoreStateConfirmed } from "./sync-domain.mjs?v=165";
+import { isScoreStateConfirmed } from "./sync-domain.mjs?v=169";
 
 const STORAGE_KEY = "dsr-score-app-v5";
 const AUTH_STORAGE_KEY = "dsr-app-auth-v3";
@@ -9148,7 +9149,7 @@ function renderHome() {
   liveControls.hidden = !isInternalCompetitionClub();
   if (!liveControls.hidden) {
     const latest = getSantaIpadData(state);
-    liveControls.innerHTML = `<strong>Live-scherm op dit apparaat · v168</strong><p>Kies eenmaal de weergave. Nieuwe afgeronde rondes verschijnen automatisch.</p><div class="christmas-form-actions"><button class="mini-action" type="button" data-santa-live-view="ipad">iPad automatisch volgen</button><button class="mini-action" type="button" data-santa-live-view="beamer">Beamer automatisch volgen</button></div><p data-santa-sync-status>${escapeHtml(syncStatus)}</p><p>${latest ? `Laatste afronding: ${escapeHtml(latest.shooter.name)} · wedstrijdscore ${formatNumber(latest.entry.result, 2)} · 7/7 stages` : "Nog geen afgeronde ronde op dit apparaat ontvangen."}</p>`;
+    liveControls.innerHTML = `<strong>Live-scherm op dit apparaat · v169</strong><p>Kies eenmaal de weergave. Nieuwe afgeronde rondes verschijnen automatisch.</p><div class="christmas-form-actions"><button class="mini-action" type="button" data-santa-live-view="ipad">iPad automatisch volgen</button><button class="mini-action" type="button" data-santa-live-view="beamer">Beamer automatisch volgen</button></div><p data-santa-sync-status>${escapeHtml(syncStatus)}</p><p>${latest ? `Laatste afronding: ${escapeHtml(latest.shooter.name)} · wedstrijdscore ${formatNumber(latest.entry.result, 2)} · 7/7 stages` : "Nog geen afgeronde ronde op dit apparaat ontvangen."}</p>`;
   }
   $("#homeParticipants").textContent = state.shooters.filter((shooter) => shooter.active).length;
   $("#homeScores").textContent = state.scores.length;
@@ -10680,7 +10681,7 @@ function renderIpadResultView() {
 
   if (isSantaCompetitionView()) {
     const santaData = getSantaIpadData(state);
-    if (kicker) kicker.textContent = "Santa Run · 7 stages · Live v168";
+    if (kicker) kicker.textContent = "Santa Run · 7 stages · Live v169";
     body.innerHTML = santaData ? buildSantaIpadResultCards(santaData) : `<div class="empty">Wachten op een afgeronde Santa Run… Na opslag van alle 7 stages verschijnt hier automatisch het eindresultaat.</div>`;
     return;
   }
@@ -11286,7 +11287,7 @@ function renderBeamerBoard() {
   }
   $("#beamerSummary").innerHTML = `
     <span>Laatste update ${formatSyncTime(updatedAt)}</span>
-    ${santaLatest ? `<span data-santa-latest>Laatste afronding: ${escapeHtml(santaLatest.shooter.name)} · ${santaLatest.practice ? "Wedstrijdscore (oefenronde afgerond)" : "Eindscore"} ${formatNumber(santaLatest.entry.result, 2)} · 7/7 stages · Live v168</span>` : ""}
+    ${santaLatest ? `<span data-santa-latest>Laatste afronding: ${escapeHtml(santaLatest.shooter.name)} · ${santaLatest.practice ? "Wedstrijdscore (oefenronde afgerond)" : "Eindscore"} ${formatNumber(santaLatest.entry.result, 2)} · 7/7 stages · Live v169</span>` : ""}
   `;
   $("#beamerPdfButton").hidden = beamerMode !== "rounds";
   overlay.classList.toggle("is-internal-competition", internalMode);
@@ -13135,6 +13136,13 @@ function confirmShootOutMatch() {
 }
 
 document.addEventListener("click", (event) => {
+  if (event.target.closest("[data-santa-open-records]") && isInternalCompetitionClub() && isTrainer()) {
+    scoreEntryMode = "christmas";
+    setView("scores");
+    render();
+    christmasEntry.showRecords();
+    return;
+  }
   const liveViewButton = event.target.closest("[data-santa-live-view]");
   if (liveViewButton && isInternalCompetitionClub()) {
     scoreEntryMode = "christmas";
@@ -14190,16 +14198,33 @@ christmasEntry = createChristmasEntry($("#christmasPanel"), {
       logChange({ action: "delete", shooter: name, context: "Santa Run · korte baan", changes: ["Uit de wachtrij verwijderd"] });
     }, name + " uit wachtrij verwijderd");
   },
-  save: ({ draft, calc, rules, signatureDataUrl }) => {
+  save: async ({ draft, calc, rules, signatureDataUrl }) => {
     if (!isInternalCompetitionClub() || !requireTrainer()) throw new Error("Alleen trainers van de interne competitie kunnen Santa Run-scores opslaan");
     const existing = draft.editScoreId ? state.scores.find((score) => score.id === draft.editScoreId && score.competitionId === SANTA_COMPETITION_ID) : null;
     if (draft.editScoreId && !existing) throw new Error("Deze Santa Run-score bestaat niet meer");
+    if (existing) {
+      assertSantaScoreEditable(existing, draft);
+      let shared;
+      try {
+        const response = await fetch(`${syncBaseUrl()}?id=eq.${encodeURIComponent(getRemoteDocumentId())}&select=data&limit=1`, { headers: syncHeaders(), cache: "no-store" });
+        if (!response.ok) throw new Error("Lezen mislukt");
+        const [record] = await response.json();
+        shared = record?.data?.scores?.find((score) => score.id === existing.id);
+      } catch {
+        throw new Error("De nieuwste opgeslagen score kon niet worden gecontroleerd. De bestaande score en jouw invoer zijn behouden. Probeer opnieuw zodra de verbinding werkt.");
+      }
+      if (!isInternalCompetitionClub() || !isTrainer()) throw new Error("De inlogomgeving is gewijzigd. De score is niet aangepast.");
+      try { assertSantaScoreEditable(state.scores.find((score) => score.id === existing.id), draft, shared || null); }
+      catch (error) { await pullRemoteState({ silent: true }); throw error; }
+    }
     const waiting = checkSantaHandoff(state, draft);
     const now = new Date().toISOString();
     const savedScore = {
       id: existing?.id || (waiting ? "santa-" + waiting.id : createId("christmas")),
       santaQueueId: existing?.santaQueueId || waiting?.id,
       santaShortAt: existing?.santaShortAt || waiting?.createdAt,
+      santaRevisionId: createId("santa-version"),
+      santaRevisions: getSantaRevisionHistory(existing, now),
       competitionId: SANTA_COMPETITION_ID,
       stageId: "santa-run-2026",
       maxPoints: 600,
@@ -14231,7 +14256,7 @@ christmasEntry = createChristmasEntry($("#christmasPanel"), {
       if (existing) state.scores = state.scores.map((score) => score.id === existing.id ? savedScore : score);
       else state.scores.push(savedScore);
       logChange({ action: existing ? "edit" : "create", shooter: getShooter(savedScore.shooterId)?.name, context: "Santa Run", changes: [`${formatNumber(calc.net, 0)} netto punten · ${formatNumber(calc.time, 2)} sec · Comstock dynamisch ${formatNumber(calc.result, 3)}`] });
-    }, "Santa Run-score opgeslagen", savedScore.id);
+    }, existing ? "Santa Run-score bijgewerkt" : "Santa Run-score opgeslagen", savedScore.id);
   },
   remove: (id) => {
     if (!isInternalCompetitionClub() || !requireTrainer()) return false;
